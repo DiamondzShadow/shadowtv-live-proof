@@ -1,0 +1,63 @@
+# Builds the Screening Room desktop app on GitHub's Mac and Windows machines and attaches the installers to a
+# GitHub Release when a tag like screening-room-v0.1.0 is pushed.
+name: Screening Room app
+
+on:
+  push:
+    tags: ['screening-room-v*']
+  workflow_dispatch:
+
+# Builds run third-party install scripts, so they get read-only access; only the release job may write.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            script: dist:mac
+          - os: windows-latest
+            script: dist:win
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/screening-room
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run ${{ matrix.script }} -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screening-room-${{ matrix.os }}
+          path: |
+            apps/screening-room/release/*.dmg
+            apps/screening-room/release/*.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: |
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
+            --title "Screening Room ${GITHUB_REF_NAME#screening-room-}" \
+            --notes "Download the Mac (.dmg, Apple Silicon) or Windows (.exe) app, open it, paste the link the creator sent you, and watch. First open on a Mac: if macOS says it can't check the app, open System Settings → Privacy & Security and click Open Anyway."
+        env:
+          GH_TOKEN: ${{ github.token }}

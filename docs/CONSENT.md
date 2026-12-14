@@ -55,6 +55,7 @@ Every 10 seconds the app sends the new seconds to the Screening Room server, wit
 
 - Every call from ShadowTV to Live Proof is signed (HMAC-SHA256 over the method, path, query and body, valid for 5 minutes).
 - Live Proof only watches playback URLs on Cloudflare Stream hosts, so it cannot be pointed at another server.
+- The Screening Room app receives the SmartSpectra key it measures with from the server, only after presenting a valid join code. Anyone holding a screening's link can therefore use that key, so it is always a separate key (`SCREENING_SDK_KEY`) that can be revoked on its own, never the key Live Proof uses; the creator should share links only with invited viewers.
 - Viewer uploads need the screening's join code, are rate-limited per viewer, and are validated and clamped. Anyone holding a screening's link can send readings to it, so a creator should share the link only with the people they invite.
 - Live Proof decodes the broadcast from a local network port; the server's firewall admits no inbound traffic except web and SSH.
 - The desktop app runs in a sandboxed window that may use the camera and nothing else.

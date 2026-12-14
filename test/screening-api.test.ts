@@ -14,7 +14,7 @@ async function setup() {
   let t = 1_000_000;
   const dir = mkdtempSync(join(tmpdir(), 'sr-'));
   const screenings = new ScreeningStore(join(dir, 'sc.json'), () => t);
-  const server = makeServer({ store: new Store(join(dir, 's.json')), screenings, secret: SECRET, whepHosts: ['cloudflarestream.com'] });
+  const server = makeServer({ store: new Store(join(dir, 's.json')), screenings, screeningSdkKey: 'test-sdk-key', secret: SECRET, whepHosts: ['cloudflarestream.com'] });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const call = async (method: string, path: string, body?: object, signed = false) => {
@@ -40,6 +40,7 @@ test('screening: create (signed), join with code, react, stay locked under 3 vie
     assert.equal((await call('GET', `/v1/join/${id}?code=${code}`)).status, 401, 'no code in URLs');
     const j = await call('POST', `/v1/join/${id}`, { code });
     assert.equal(j.json.title, 'First cut');
+    assert.equal(j.json.sdkKey, 'test-sdk-key', 'the app gets its key from the screening');
     assert.equal(j.cors, '*', 'the desktop app can call it');
     const samples = Array.from({ length: 60 }, (_, s) => ({ s, dp: s > 30 ? 12 : 0, a: 1, h: 0.2 }));
     for (const v of ['viewer_aaaaaaaaaaaaaaaa', 'viewer_bbbbbbbbbbbbbbbb']) {

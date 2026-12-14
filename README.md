@@ -100,8 +100,11 @@ SMARTSPECTRA_API_KEY=… LIVE_PROOF_SECRET=<32+ random chars> npm start
 | `LIVE_PROOF_DATA` / `SCREENING_DATA` | `data/*.json` | |
 | `WHEP_HOSTS` | `cloudflarestream.com` | playback hosts Live Proof may watch |
 | `LIVE_PROOF_PROMPTS` | `deep_breath,smile` | set `deep_breath` if your key has no facial expressions |
+| `SCREENING_SDK_KEY` | (unset) | a separate key handed to Screening Room viewers' apps, never the main one; unset = viewers can watch but not share |
 
-**The Screening Room app** (macOS Apple Silicon, Windows x64 or Linux):
+**The Screening Room app for viewers:** download it from [Releases](https://github.com/DiamondzShadow/shadowtv-live-proof/releases/latest) (Mac with Apple Silicon, or Windows), open it, paste the link the creator sent, and watch. The app gets its SmartSpectra key from the screening (a separate `SCREENING_SDK_KEY`, never the server's main key), so viewers set nothing up. The installers are built by GitHub Actions ([`.github/workflows/screening-room.yml`](.github/workflows/screening-room.yml)) when a `screening-room-v*` tag is pushed. Until the app is signed with an Apple Developer ID, macOS asks once: System Settings → Privacy & Security → Open Anyway.
+
+**Running the app from source** (developers; macOS Apple Silicon, Windows x64 or Linux):
 
 ```bash
 cd apps/screening-room

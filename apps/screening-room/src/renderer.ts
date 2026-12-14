@@ -19,7 +19,7 @@ type Metrics = {
 };
 
 let join: { api: string; id: string; code: string } | null = null;
-let film: { title: string; videoUrl: string; runtimeSec: number } | null = null;
+let film: { title: string; videoUrl: string; runtimeSec: number; sdkKey?: string } | null = null;
 let sdk: SmartSpectraSDK | null = null;
 const meter = new ReactionMeter();
 const viewer = viewerToken();
@@ -30,7 +30,6 @@ let timers: number[] = [];
 
 async function main() {
   const cfg = await window.screeningRoom.config();
-  if (!cfg.apiKey) $('join-error').textContent = 'This app has no SmartSpectra key yet. See the README.';
   $<HTMLInputElement>('join-link').value = cfg.startLink;
   $('join-form').addEventListener('submit', (e) => { e.preventDefault(); void openScreening(cfg.apiKey); });
   if (cfg.startLink) void openScreening(cfg.apiKey);
@@ -47,8 +46,15 @@ async function openScreening(apiKey: string) {
   if (!r?.ok) { err.textContent = 'This screening wasn’t found. Check the link with the creator.'; return; }
   film = await r.json();
   for (const el of document.querySelectorAll('[data-title]')) el.textContent = film!.title;
-  $('consent-start').onclick = () => void start(apiKey);
-  $('consent-watch-only').onclick = () => void start(apiKey, false);
+  // The screening supplies the key; a key set on this computer (developers) takes precedence.
+  const key = apiKey || film!.sdkKey || '';
+  if (!key) {
+    // This screening can't measure (no key on the server yet): offer watching only.
+    $('consent-start').hidden = true;
+    $('consent-watch-only').textContent = 'Watch (sharing isn’t available for this screening yet)';
+  }
+  $('consent-start').onclick = () => void start(key);
+  $('consent-watch-only').onclick = () => void start(key, false);
   show('consent');
 }
 

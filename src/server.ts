@@ -4,6 +4,8 @@
 //   LIVE_PROOF_PORT       default 8787 (bind to 127.0.0.1; put a TLS proxy in front)
 //   LIVE_PROOF_DATA       default ./data/live-proof.json
 //   WHEP_HOSTS            comma-separated playback hosts allowed, default cloudflarestream.com
+//   SCREENING_SDK_KEY     a separate SmartSpectra key handed to Screening Room viewers' apps (never the main key);
+//                         unset = viewers can watch but not share reactions
 
 import { makeServer } from './api.ts';
 import { liveSource, runCheck } from './check.ts';
@@ -21,7 +23,11 @@ const whepHosts = (process.env.WHEP_HOSTS ?? 'cloudflarestream.com').split(',').
 const store = new Store(process.env.LIVE_PROOF_DATA ?? 'data/live-proof.json');
 const scheduler = new Scheduler(store, (_slug, whepUrl, onPrompt) => runCheck({ apiKey, source: () => liveSource(whepUrl), rng: Math.random, onPrompt }));
 const screenings = new ScreeningStore(process.env.SCREENING_DATA ?? 'data/screenings.json');
-const server = makeServer({ store, screenings, secret, whepHosts, onLive: () => scheduler.sync() });
+// The key the Screening Room app uses on viewers' computers. It is handed to anyone holding a screening's link, so it is
+// never the main key: only a separate SCREENING_SDK_KEY, revocable on its own. Without one, viewers can watch but not share.
+const screeningSdkKey = process.env.SCREENING_SDK_KEY || undefined;
+if (!screeningSdkKey) console.log(JSON.stringify({ ts: new Date().toISOString(), msg: 'SCREENING_SDK_KEY not set: Screening Room viewers can watch but not share reactions' }));
+const server = makeServer({ store, screenings, screeningSdkKey, secret, whepHosts, onLive: () => scheduler.sync() });
 
 server.listen(port, '127.0.0.1', () => {
   console.log(JSON.stringify({ ts: new Date().toISOString(), msg: 'live-proof listening', port, live: store.liveChannels().length }));

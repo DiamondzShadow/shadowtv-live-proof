@@ -36,9 +36,6 @@
     ],
     "mac": {
       "category": "public.app-category.entertainment",
-      "hardenedRuntime": true,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
         "NSCameraUsageDescription": "Screening Room reads your reactions on this computer while you watch. Your video never leaves your computer."
       },
@@ -47,6 +44,10 @@
           "from": "node_modules/@smartspectra/node-sdk-darwin-${arch}/",
           "to": "smartspectra"
         }
+      ],
+      "identity": null,
+      "target": [
+        "dmg"
       ]
     },
     "win": {
@@ -67,6 +68,15 @@
         }
       ]
     },
-    "asar": true
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "artifactName": "Screening-Room-${version}-${os}-${arch}.${ext}",
+    "afterPack": "build/adhoc-sign.cjs",
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
   }
 }

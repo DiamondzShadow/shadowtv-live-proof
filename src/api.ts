@@ -25,11 +25,15 @@ const MAX_SKEW_MS = 5 * 60_000;
 
 const SCREENING_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Screening Room · Shadow Live</title>
 <body style="margin:0;background:#0c0b0a;color:#ede6da;font:15px/1.6 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh">
-<main style="max-width:520px;padding:32px"><p style="font:500 11px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#c4902a">Screening Room · Shadow Live</p>
-<h1 style="font:italic 400 30px/1.2 Georgia,serif;margin:0 0 16px">Open this link in the Screening Room app.</h1>
-<p>You’ve been invited to watch a cut before it premieres. Install the Screening Room desktop app, then paste this whole link into it, including everything after the #.</p>
-<p style="color:rgba(237,230,218,.6)">Your reactions are read on your own computer. Only anonymous, second-by-second changes are shared, and the creator sees only the room’s average once 3 or more people have watched.</p>
-<p><a style="color:#c4902a" href="https://github.com/DiamondzShadow/shadowtv-live-proof#screening-room">Get the app →</a></p></main></body></html>`;
+<main style="max-width:540px;padding:32px"><p style="font:500 11px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#c4902a">Screening Room · Shadow Live</p>
+<h1 style="font:italic 400 30px/1.2 Georgia,serif;margin:0 0 16px">You’re invited to watch a cut before it premieres.</h1>
+<ol style="padding-left:20px">
+<li><a style="color:#c4902a" href="https://github.com/DiamondzShadow/shadowtv-live-proof/releases/latest">Download the Screening Room app</a> for Mac (Apple Silicon) or Windows, and open it.</li>
+<li>Copy this page’s whole address from your browser’s address bar, including everything after the #.</li>
+<li>Paste it into the app and press Open the screening.</li>
+</ol>
+<p style="color:rgba(237,230,218,.6)">First time on a Mac: if macOS says it can’t check the app, open System Settings → Privacy &amp; Security, scroll down and click Open Anyway. On Windows, click More info → Run anyway.</p>
+<p style="color:rgba(237,230,218,.6)">Your reactions are read on your own computer. Only anonymous, second-by-second changes are shared, and the creator sees only the room’s average once 3 or more people have watched.</p></main></body></html>`;
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export function sign(secret: string, ts: number, method: string, path: string, body: string): string {
@@ -71,7 +75,7 @@ async function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function makeServer(opts: { store: Store; screenings?: ScreeningStore; secret: string; whepHosts: string[]; onLive?: (channel: string, whepUrl: string | null) => void; now?: () => number }) {
+export function makeServer(opts: { store: Store; screenings?: ScreeningStore; screeningSdkKey?: string; secret: string; whepHosts: string[]; onLive?: (channel: string, whepUrl: string | null) => void; now?: () => number }) {
   const changed = (channel: string) => opts.onLive?.(channel, null);
   const now = opts.now ?? Date.now;
   return createServer(async (req, res) => {
@@ -100,7 +104,9 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; se
           // The code travels in the body, never in the URL, so it can't end up in an access log.
           const j = JSON.parse(await readBody(req, 4_096)) as { code?: unknown };
           const sc = opts.screenings.join(join[1], typeof j.code === 'string' ? j.code : '');
-          return sc ? send(res, 200, { title: sc.title, videoUrl: sc.videoUrl, runtimeSec: sc.runtimeSec }, true) : send(res, 404, { error: 'not found' }, true);
+          // The SmartSpectra key the viewer's app measures with, so invited viewers set nothing up. Only someone holding
+          // this screening's code gets it.
+          return sc ? send(res, 200, { title: sc.title, videoUrl: sc.videoUrl, runtimeSec: sc.runtimeSec, sdkKey: opts.screeningSdkKey ?? '' }, true) : send(res, 404, { error: 'not found' }, true);
         }
         if (method === 'POST' && join[2]) {
           const j = JSON.parse(await readBody(req, 64_000)) as { code?: string; viewer?: string; samples?: unknown[] };

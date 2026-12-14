@@ -22,13 +22,7 @@ function apiKey() {
 /** A join link passed on the command line: `npm start -- https://…/screening/<id>#<code>`. */
 const startLink = process.argv.find((a) => /^https:\/\/.+\/screening\/[a-f0-9]{16}#/.test(a)) ?? '';
 
-app.whenReady().then(() => {
-  // Camera only, and only for our own page.
-  session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
-    cb(permission === 'media' && details.mediaTypes?.every((t) => t === 'video') === true && wc.getURL().startsWith('file://'));
-  });
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
-
+function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -42,10 +36,22 @@ app.whenReady().then(() => {
   // Links open in the browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-
   bindSmartSpectraIpc(win);
-  ipcMain.handle('screening:config', () => ({ apiKey: apiKey(), startLink }));
   win.loadFile(join(__dirname, 'index.html'));
+}
+
+app.whenReady().then(() => {
+  // Camera only, and only for our own page.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
+    const url = (details && details.requestingUrl) || (wc && wc.getURL()) || '';
+    const types = (details && details.mediaTypes) || [];
+    cb(permission === 'media' && types.length === 1 && types[0] === 'video' && url.startsWith('file://'));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
+
+  ipcMain.handle('screening:config', () => ({ apiKey: apiKey(), startLink }));
+  createWindow();
 });
 
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (app.isReady() && BrowserWindow.getAllWindows().length === 0) createWindow(); });

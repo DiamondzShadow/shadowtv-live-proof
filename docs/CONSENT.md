@@ -1,0 +1,59 @@
+# Consent and Data Handling
+
+ShadowTV Live Proof and Screening Room read people through a camera. This page says who is measured, how they agree to it, what is kept, where, for how long, and what is never collected. It describes the code in this repository as it is.
+
+Neither tool makes a medical claim or a health decision. SmartSpectra's readings are used only to answer two questions: *is a real person live on this stream?* and *which moments of this film moved the room?*
+
+## Live Proof
+
+**Who is measured.** Only the streamer, and only on their own channel. Viewers are never measured. Live Proof never touches a viewer's camera, and it looks at nothing but the broadcast the streamer chose to publish.
+
+**How they agree.** Live Proof is off until the streamer turns it on in their ShadowTV studio. Before they turn it on, the panel says what it checks, what it keeps and what viewers see. They can turn it off at any time, and the badge disappears at once. While it is off, no check runs.
+
+**What is measured, and where.** At random moments during a show, the Live Proof server watches about 45 seconds of the channel's public broadcast, the same stream any viewer can open. It decodes those frames in memory and passes them to the SmartSpectra SDK running on that server, which reports:
+
+- whether one face is in view (validation status)
+- how confident its pulse reading is
+- the chest-movement trace
+- the "happy" expression score
+
+At a random moment in each check, the streamer's studio shows a private prompt (take one deep breath, or smile), and the check looks for the answer in the broadcast.
+
+**What is kept.** For each check: its result (pass, fail, or couldn't tell), the time, the kind of prompt, short plain-language reasons, and three scores between 0 and 1 (face, pulse confidence, prompt response). Kept in one file on the Live Proof server, for **30 days at most** (and no more than the latest 200 checks per channel). The public badge shows only "verified live", when the last check ran, and today's count of checks and passes.
+
+**What is never kept.** No video frame is stored or forwarded. No pulse rate, breathing rate, face image or face landmark is stored. The signals recorded during a check are held in memory for those 45 seconds and dropped as soon as the result is decided. The private prompt exists in memory for its 10-second window only.
+
+## Screening Room
+
+**Who is measured.** Test viewers a creator invited to watch a cut, in the Screening Room desktop app, and only after they choose to share.
+
+**How they agree.** The app opens on a consent screen that says what leaves the computer, what stays and what the creator sees, with two choices: *Turn on camera and watch* or *Watch without sharing*. While sharing, the window shows "Camera on · stays on this computer" and a **Stop sharing** button. Stopping turns the camera off and drops any second not yet sent. The camera also turns off when the film ends.
+
+**What is measured, and where.** On the viewer's own computer, SmartSpectra reads their pulse and facial expression while they watch. For each second of the film, the app turns that into three values:
+
+- `dp`: how much their pulse changed, in percent, compared with their **own** first minute (rounded, kept between −50 and +50). The pulse rate itself is never sent. The first-minute readings used for that comparison are discarded once the comparison point is set.
+- `a`: 1 if one face was steadily in view, else 0 (eyes on screen).
+- `h`: the smile score, rounded to one decimal.
+
+Every 10 seconds the app sends the new seconds to the Screening Room server, with a random token the app made up for this one screening. The token is not tied to any account, name or device ID.
+
+**What is kept.** The server keeps **only running totals per second of the film** (sums and counts). It does not keep any viewer's own row of values. Viewer tokens are stored only as salted hashes, to count how many different people watched. The creator's results page stays locked, showing no numbers at all, until **3 or more** people have watched. After that it shows only the whole room's averages. The join code is stored only as a salted hash. The creator can delete a screening at any time, which erases its totals, its viewer count and its link.
+
+**What is never kept.** No video, face, name, email, IP-linked profile or heart rate. The viewer's camera picture never leaves their computer.
+
+## Third parties
+
+- **Presage SmartSpectra SDK** does the measuring, on the machine where it runs (the Live Proof server, or the viewer's computer). Both tools turn SDK telemetry off (`enableTelemetry: false`). Per Presage's documentation, telemetry never includes raw frames or measured vitals. The SDK does contact Presage to validate the API key. We have asked Presage to confirm in writing whether any frame-derived data leaves the device during a session, and this page will be updated with their answer.
+- **Cloudflare Stream** delivers the broadcast that Live Proof watches, exactly as it delivers it to any viewer.
+- No analytics, ad or tracking service is used by either tool.
+
+## Security
+
+- Every call from ShadowTV to Live Proof is signed (HMAC-SHA256 over the method, path, query and body, valid for 5 minutes).
+- Live Proof only watches playback URLs on Cloudflare Stream hosts, so it cannot be pointed at another server.
+- Viewer uploads need the screening's join code, are rate-limited per viewer, and are validated and clamped.
+- The desktop app runs in a sandboxed window that may use the camera and nothing else.
+
+## Contact
+
+Questions or deletion requests: privacy@diamondz.one.

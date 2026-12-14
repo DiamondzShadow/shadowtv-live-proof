@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WhepSession } from './whep.ts';
 
-export const FRAME = { width: 640, height: 360, fps: 15 } as const;
+/** SmartSpectra needs a steady, real-time frame rate (it stops a session whose rate stays too low): 30 fps. */
+export const FRAME = { width: 640, height: 360, fps: 30 } as const;
 
 export interface FrameStream {
   /** called with each RGB frame (width*height*3 bytes) and its time in microseconds from the first frame */

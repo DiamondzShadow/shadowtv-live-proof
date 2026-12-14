@@ -4,7 +4,7 @@
 // score, in memory, for the 45 seconds of one check. They are thrown away as soon as the check is decided.
 // No frame is stored or forwarded. SDK telemetry is turned off.
 
-import { SmartSpectraSDK, MetricType, PixelFormat, SmartSpectraLogLevel, decodeMetrics } from '@smartspectra/node-sdk';
+import { SmartSpectraSDK, MetricType, PixelFormat, ProcessingStatus, SmartSpectraLogLevel, decodeMetrics } from '@smartspectra/node-sdk';
 import type { Series } from './evaluate.ts';
 import { FRAME } from './frames.ts';
 
@@ -38,6 +38,8 @@ export class Recorder {
       this.errors.push(`${code}: ${message}`);
       if (!retryable) this.failed = true;
     });
+    // kError ends the session (e.g. a sustained low frame rate): stop sending frames into it.
+    this.sdk.on('processingStatus', (status) => { if (status === ProcessingStatus.kError) this.failed = true; });
   }
 
   private once(key: string) {
@@ -69,7 +71,13 @@ export class Recorder {
 
   push(rgb: Buffer, tsUs: number) {
     if (this.failed) return;
-    this.sdk.sendFrame(rgb, FRAME.width, FRAME.height, FRAME.width * 3, PixelFormat.kRGB, tsUs);
+    try {
+      this.sdk.sendFrame(rgb, FRAME.width, FRAME.height, FRAME.width * 3, PixelFormat.kRGB, tsUs);
+    } catch (e) {
+      const err = e as Error & { retryable?: boolean };
+      if (this.errors.length < 20) this.errors.push(`sendFrame: ${err.message}`);
+      if (err.retryable === false) this.failed = true;
+    }
   }
 
   /** Stops the session and returns what was recorded, plus any SDK errors (e.g. an invalid key or no credits). */

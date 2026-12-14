@@ -67,12 +67,13 @@ export async function runCheck(opts: {
   const challenge = pickChallenge(opts.rng, id, promptKinds());
   const at = new Date(now()).toISOString();
   const rec = new Recorder(opts.apiKey);
+  rec.start(); // reaches Running once frames arrive; refused frames are caught in push()
   const src = await opts.source();
   let frames = 0;
   let prompted = false;
+  let promptClosed = false;
   let closed = false;
 
-  rec.start();
   await new Promise<void>((resolve) => {
     const finish = () => { if (!closed) { closed = true; resolve(); } };
     const guard = setTimeout(finish, CHECK.lengthMs + 20_000); // the stream stalled: decide on what we have
@@ -86,12 +87,12 @@ export async function runCheck(opts: {
         const p = PROMPTS[challenge.kind];
         opts.onPrompt({ checkId: id, kind: challenge.kind, prompt: p.prompt, hint: p.hint, endsAt: now() + challenge.windowMs });
       }
-      if (prompted && ms >= challenge.issuedAt + challenge.windowMs) opts.onPrompt(null);
+      if (prompted && !promptClosed && ms >= challenge.issuedAt + challenge.windowMs) { promptClosed = true; opts.onPrompt(null); }
       if (ms >= CHECK.lengthMs) { clearTimeout(guard); finish(); }
     });
     src.frames.onEnd(() => { clearTimeout(guard); finish(); });
   });
-  opts.onPrompt(null);
+  if (!promptClosed) opts.onPrompt(null);
   await src.close();
   const { series, errors } = await rec.stop();
   const verdict: Verdict = prompted

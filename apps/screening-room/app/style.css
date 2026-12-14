@@ -1,0 +1,58 @@
+/* ShadowTV Night tokens (shadow-live/src/styles.css). Fonts fall back gracefully when not installed. */
+:root {
+  --bg: #0c0b0a;
+  --bg-2: #161412;
+  --fg: #ede6da;
+  --fg-soft: rgba(237, 230, 218, 0.72);
+  --fg-mute: rgba(237, 230, 218, 0.5);
+  --hair: rgba(237, 230, 218, 0.2);
+  --accent: #c4902a;
+  --live: #d8452e;
+  --f-display: 'Bodoni Moda', 'Didot', Georgia, serif;
+  --f-label: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --f-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: var(--f-body); }
+body { display: flex; flex-direction: column; }
+[hidden] { display: none !important; }
+
+.label { font-family: var(--f-label); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 500; }
+.accent { color: var(--accent); }
+.live { color: var(--live); }
+.mute { color: var(--fg-mute); }
+.soft { color: var(--fg-soft); }
+.italic { font-family: var(--f-display); font-style: italic; font-weight: 400; margin: 0; }
+.display { font-family: var(--f-display); font-style: italic; font-weight: 900; font-size: 22px; }
+.body { font-size: 14px; line-height: 1.55; margin: 0; }
+.small { font-size: 12px; line-height: 1.5; }
+
+.bar { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid var(--hair); }
+.brand { font-family: var(--f-display); letter-spacing: 0.24em; font-size: 15px; }
+#cam-state.live::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--live); margin-right: 8px; vertical-align: 1px; }
+
+.center { flex: 1; display: grid; place-items: center; padding: 32px; overflow: auto; }
+.card { width: min(560px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.card h1 { font-size: 30px; line-height: 1.15; }
+.field { width: 100%; padding: 12px 14px; background: var(--bg-2); color: var(--fg); border: 1px solid var(--hair); font: 14px var(--f-label); }
+.field:focus { outline: 1px solid var(--accent); }
+.cta { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 14px 20px; border: 0; background: var(--accent); color: #0c0b0a; cursor: pointer; text-align: left; }
+.cta:disabled { opacity: 0.6; cursor: default; }
+.text-btn { background: none; border: 0; color: var(--fg-mute); cursor: pointer; padding: 6px 0; text-align: left; }
+.rule { border: 0; border-top: 0.75px solid var(--hair); margin: 2px 0; width: 100%; }
+.rule.accent { border-top: 1px solid var(--accent); }
+.row { display: flex; justify-content: space-between; align-items: center; }
+
+.watch { flex: 1; display: grid; grid-template-columns: 1fr 320px; gap: 32px; padding: 28px 32px; overflow: auto; }
+.film { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.picture { position: relative; aspect-ratio: 16 / 9; background: var(--bg-2); }
+.picture video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.tag { position: absolute; top: 16px; left: 16px; padding: 4px 8px; background: var(--bg); color: var(--accent); }
+.playback { height: 3px; background: var(--hair); }
+.playback span { display: block; height: 100%; width: 0; background: var(--accent); }
+.film h2 { font-size: 28px; }
+.side { display: flex; flex-direction: column; gap: 12px; }
+.self { position: relative; aspect-ratio: 16 / 9; background: var(--bg-2); border: 1px solid var(--hair); overflow: hidden; }
+.self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.self .caption { position: absolute; left: 10px; bottom: 10px; padding: 3px 6px; background: var(--bg); color: var(--fg-soft); font-size: 9px; }
+.lead { font-size: 22px; }

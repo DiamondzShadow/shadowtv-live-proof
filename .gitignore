@@ -4,3 +4,5 @@ spike/
 .env
 *.log
 scratch/
+apps/screening-room/app/preload.cjs
+apps/screening-room/app/renderer.js

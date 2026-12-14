@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src https: blob: mediastream:; connect-src https:; worker-src 'self' blob:; font-src 'self'" />
+  <title>Screening Room · Shadow Live</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="bar">
+    <span class="brand">Shadow Live</span>
+    <span class="label soft"><span>Screening Room</span><span data-title-sep> · </span><span data-title></span></span>
+    <span class="label" id="cam-state">Camera off</span>
+  </header>
+
+  <!-- 1. Join -->
+  <main data-screen="join" class="center">
+    <form id="join-form" class="card">
+      <p class="label accent">Screening Room</p>
+      <h1 class="italic">Paste the link the creator sent you.</h1>
+      <input id="join-link" class="field" placeholder="https://…/screening/…" autocomplete="off" spellcheck="false" />
+      <button class="cta" type="submit"><span class="display">Open the screening</span><span class="label">Next: what’s shared</span></button>
+      <p class="label live" id="join-error" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- 2. Consent -->
+  <main data-screen="consent" class="center" hidden>
+    <section class="card">
+      <p class="label accent">You’re invited to <span data-title></span></p>
+      <h1 class="italic">Watch like you normally would.</h1>
+      <p class="body soft">The creator wants to know which moments land. With your camera on, this app reads your reactions on this computer while you watch.</p>
+      <hr class="rule accent" />
+      <p class="label accent">Leaves this computer</p>
+      <p class="body soft">For each second of the film: how much your pulse changed from your own first minute, whether your eyes were on screen, and a rounded smile score. No name, no face, no account.</p>
+      <hr class="rule" />
+      <p class="label accent">Stays here</p>
+      <p class="body soft">Your video, your face and your heart rate. Nothing is recorded. The camera turns off when you stop sharing or the film ends.</p>
+      <hr class="rule" />
+      <p class="label accent">What the creator sees</p>
+      <p class="body soft">Only the whole room’s average, and only once 3 or more people have watched.</p>
+      <button class="cta" id="consent-start" type="button"><span class="display">Turn on camera and watch</span><span class="label">Stop anytime</span></button>
+      <button class="text-btn label" id="consent-watch-only" type="button">Watch without sharing</button>
+    </section>
+  </main>
+
+  <!-- 3. Watch (Figma SR1) -->
+  <main data-screen="watch" class="watch" hidden>
+    <section class="film">
+      <div class="picture">
+        <video id="film" playsinline controls></video>
+        <span class="tag label">Premiere · first cut</span>
+      </div>
+      <div class="playback"><span id="played"></span></div>
+      <h2 class="italic" data-title></h2>
+      <p class="label"><span class="accent">Screening Room</span> <span class="mute" id="clock">0:00</span></p>
+    </section>
+    <aside class="side">
+      <div class="self" id="self-wrap" hidden>
+        <video id="self" autoplay muted playsinline></video>
+        <span class="label caption">Your camera · only you see this</span>
+      </div>
+      <div class="row"><span class="label accent">Your part</span><span class="label mute">Opted in</span></div>
+      <p class="italic lead">Watch like you normally would.</p>
+      <p class="label mute" id="calibrating">Getting to know your normal for the first minute…</p>
+      <hr class="rule accent" />
+      <p class="label accent">Leaves this computer</p>
+      <p class="body soft small">How much your reactions change each second: pulse up or down, eyes on screen or away. No name, no face.</p>
+      <hr class="rule" />
+      <p class="label accent">Stays here</p>
+      <p class="body soft small">Your video, your face, your heart rate. Nothing is recorded.</p>
+      <hr class="rule" />
+      <button class="cta" id="stop-sharing" type="button" hidden><span class="display">Stop sharing</span><span class="label">Keep watching</span></button>
+      <p class="body mute small" id="watch-note">The creator sees results only when 3 or more people watched.</p>
+    </aside>
+  </main>
+
+  <!-- 4. Done -->
+  <main data-screen="done" class="center" hidden>
+    <section class="card">
+      <p class="label accent">Thanks for watching</p>
+      <h1 class="italic">Your reactions are in the room’s average.</h1>
+      <p class="body soft">The camera is off. Nothing about you was kept on this computer or sent with your name.</p>
+    </section>
+  </main>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

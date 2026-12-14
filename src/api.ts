@@ -21,6 +21,14 @@ import type { Store } from './store.ts';
 import type { ScreeningStore } from './screeningStore.ts';
 
 const MAX_SKEW_MS = 5 * 60_000;
+
+const SCREENING_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Screening Room · Shadow Live</title>
+<body style="margin:0;background:#0c0b0a;color:#ede6da;font:15px/1.6 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh">
+<main style="max-width:520px;padding:32px"><p style="font:500 11px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#c4902a">Screening Room · Shadow Live</p>
+<h1 style="font:italic 400 30px/1.2 Georgia,serif;margin:0 0 16px">Open this link in the Screening Room app.</h1>
+<p>You’ve been invited to watch a cut before it premieres. Install the Screening Room desktop app, then paste this whole link into it, including everything after the #.</p>
+<p style="color:rgba(237,230,218,.6)">Your reactions are read on your own computer. Only anonymous, second-by-second changes are shared, and the creator sees only the room’s average once 3 or more people have watched.</p>
+<p><a style="color:#c4902a" href="https://github.com/DiamondzShadow/shadowtv-live-proof#screening-room">Get the app →</a></p></main></body></html>`;
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export function sign(secret: string, ts: number, method: string, path: string, body: string): string {
@@ -78,6 +86,11 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; se
         return send(res, 200, opts.store.status(status[1]), true);
       }
       if (method === 'GET' && path === '/health') return send(res, 200, { ok: true });
+      // A join link opened in a browser: explain where it goes. The code (in the #fragment) never reaches the server.
+      if (method === 'GET' && /^\/screening\/[a-f0-9]{16}$/.test(path)) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
+        return res.end(SCREENING_PAGE);
+      }
 
       // Screening Room, viewer side: the join code is the key.
       const join = path.match(/^\/v1\/join\/([a-f0-9]{16})(\/reactions)?$/);

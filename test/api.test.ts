@@ -61,7 +61,15 @@ test('API: going live, refusing foreign hosts, ending', async () => {
     const on = await call('POST', '/v1/live', JSON.stringify({ channel: 'kai', whepUrl: WHEP }));
     assert.equal(on.status, 200);
     assert.equal(on.json.live, true);
+    assert.deepEqual(store.liveChannels(), [], 'live but not turned on: never checked');
+    assert.equal((await call('POST', '/v1/enable', JSON.stringify({ channel: 'kai', on: 'yes' }))).status, 400);
+    const en = await call('POST', '/v1/enable', JSON.stringify({ channel: 'kai', on: true }));
+    assert.equal(en.json.enabled, true);
     assert.deepEqual(store.liveChannels(), [{ slug: 'kai', whepUrl: WHEP }]);
+    const st = await call('GET', '/v1/studio/kai');
+    assert.equal(st.json.status.enabled, true);
+    assert.equal(st.json.prompt, null);
+    assert.equal((await call('GET', '/v1/studio/kai', '', false)).status, 401, 'studio view is private');
     const off = await call('POST', '/v1/live', JSON.stringify({ channel: 'kai', whepUrl: null }));
     assert.equal(off.json.live, false);
     assert.equal((await call('GET', '/v1/prompt/kai')).json.prompt, null);
@@ -74,6 +82,8 @@ test('badge: a recent pass while live verifies; a later fail removes it; inconcl
   const rec = (result: 'pass' | 'fail' | 'inconclusive') => ({ id: String(t), kind: 'smile' as const, at: new Date(t).toISOString(), result, reasons: [], scores: { face: 1, pulse: 1, response: 1 } });
   store.setLive('kai', WHEP);
   store.addCheck('kai', rec('pass'));
+  assert.equal(store.status('kai').verified, false, 'not while turned off');
+  store.setEnabled('kai', true);
   assert.equal(store.status('kai').verified, true);
   t += 60_000; store.addCheck('kai', rec('inconclusive'));
   assert.equal(store.status('kai').verified, true, 'inconclusive keeps the badge');

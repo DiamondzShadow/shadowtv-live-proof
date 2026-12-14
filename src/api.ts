@@ -2,6 +2,8 @@
 //   Public (anyone, CORS open):  GET /v1/status/:channel    → is this channel verified live right now
 //   ShadowTV only (signed):      POST /v1/live              → { channel, whepUrl | null }  the channel went live / ended
 //                                GET  /v1/prompt/:channel   → the private prompt for the studio, if one is open
+//                                POST /v1/enable            → { channel, on }  the streamer turned Live Proof on or off
+//                                GET  /v1/studio/:channel   → { status, prompt } in one call, for the studio panel
 //                                GET  /v1/history/:channel  → recent checks, for the streamer
 // ShadowTV signs each call with a shared secret: x-lp-ts (epoch ms) and
 // x-lp-sig = hex HMAC-SHA256(secret, `${ts}\n${method}\n${path}\n${sha256hex(body)}`), valid for 5 minutes.
@@ -53,6 +55,7 @@ async function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
 }
 
 export function makeServer(opts: { store: Store; secret: string; whepHosts: string[]; onLive?: (channel: string, whepUrl: string | null) => void; now?: () => number }) {
+  const changed = (channel: string) => opts.onLive?.(channel, null);
   const now = opts.now ?? Date.now;
   return createServer(async (req, res) => {
     try {
@@ -80,6 +83,15 @@ export function makeServer(opts: { store: Store; secret: string; whepHosts: stri
         opts.onLive?.(j.channel, j.whepUrl ?? null);
         return send(res, 200, opts.store.status(j.channel));
       }
+      if (method === 'POST' && path === '/v1/enable') {
+        const j = JSON.parse(body) as { channel?: string; on?: boolean };
+        if (!j.channel || !SLUG.test(j.channel) || typeof j.on !== 'boolean') return send(res, 400, { error: 'bad request' });
+        opts.store.setEnabled(j.channel, j.on);
+        changed(j.channel);
+        return send(res, 200, opts.store.status(j.channel));
+      }
+      const studio = path.match(/^\/v1\/studio\/([^/]+)$/);
+      if (method === 'GET' && studio && SLUG.test(studio[1])) return send(res, 200, { status: opts.store.status(studio[1]), prompt: opts.store.prompt(studio[1]) });
       const prompt = path.match(/^\/v1\/prompt\/([^/]+)$/);
       if (method === 'GET' && prompt && SLUG.test(prompt[1])) return send(res, 200, { prompt: opts.store.prompt(prompt[1]) });
       const hist = path.match(/^\/v1\/history\/([^/]+)$/);

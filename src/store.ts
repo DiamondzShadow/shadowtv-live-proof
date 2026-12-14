@@ -10,12 +10,15 @@ import { SCHEDULE } from './challenge.ts';
 export type CheckRecord = Pick<CheckOutcome, 'id' | 'kind' | 'at' | 'result' | 'reasons' | 'scores'>;
 
 interface Channel {
+  /** the streamer turned Live Proof on (LP3); checks run only while on and live */
+  enabled?: boolean;
   live?: { whepUrl: string; since: string };
   checks: CheckRecord[];
 }
 
 export interface Status {
   channel: string;
+  enabled: boolean;
   live: boolean;
   verified: boolean;
   lastCheckAt: string | null;
@@ -52,8 +55,15 @@ export class Store {
     this.save();
   }
 
+  setEnabled(slug: string, on: boolean) {
+    this.ch(slug).enabled = on;
+    if (!on) this.prompts.delete(slug);
+    this.save();
+  }
+
+  /** Channels to check: live AND turned on by their streamer. */
   liveChannels(): { slug: string; whepUrl: string }[] {
-    return Object.entries(this.data).filter(([, c]) => c.live).map(([slug, c]) => ({ slug, whepUrl: c.live!.whepUrl }));
+    return Object.entries(this.data).filter(([, c]) => c.live && c.enabled).map(([slug, c]) => ({ slug, whepUrl: c.live!.whepUrl }));
   }
 
   addCheck(slug: string, r: CheckRecord) {
@@ -82,9 +92,10 @@ export class Store {
     // Verified while live, if the latest decided check passed and it was recent. An inconclusive check
     // (bad light, a stall) does not take the badge away; a failed one does.
     const lastDecided = [...c.checks].reverse().find((x) => x.result !== 'inconclusive');
-    const verified = !!c.live && !!lastPass && lastDecided?.result === 'pass' && this.now() - Date.parse(lastPass.at) < SCHEDULE.verifiedForMs;
+    const verified = !!c.enabled && !!c.live && !!lastPass && lastDecided?.result === 'pass' && this.now() - Date.parse(lastPass.at) < SCHEDULE.verifiedForMs;
     return {
       channel: slug,
+      enabled: !!c.enabled,
       live: !!c.live,
       verified,
       lastCheckAt: last?.at ?? null,

@@ -43,7 +43,10 @@ export class Scheduler {
       this.store.addCheck(slug, out);
       this.log({ ts: new Date().toISOString(), channel: slug, check: out.id, kind: out.kind, result: out.result, frames: out.frames, errors: out.errors });
     } catch (e) {
-      this.log({ ts: new Date().toISOString(), channel: slug, error: String((e as Error).message ?? e).slice(0, 200) });
+      const msg = String((e as Error).message ?? e);
+      this.log({ ts: new Date().toISOString(), channel: slug, error: msg.slice(0, 200) });
+      // The playback endpoint refuses (the show stopped without an end signal, e.g. a closed tab): treat it as ended.
+      if (/refused to play \(HTTP 4\d\d\)/.test(msg)) this.store.setLive(slug, null);
     } finally {
       this.store.setPrompt(slug, null);
       this.running = false;

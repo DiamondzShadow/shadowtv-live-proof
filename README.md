@@ -69,7 +69,7 @@ Requirements: Node 20+, ffmpeg (Live Proof server), a SmartSpectra API key from 
 
 ```bash
 npm install
-npm test                      # 29 tests: decisions, scheduling, API signing, aggregation, the app's measuring
+npm test                      # tests: decisions, scheduling, API signing, aggregation, the app's measuring
 ```
 
 **One Live Proof check on a video file.** Record yourself facing the camera for 45 seconds and take one deep breath (or smile) at second 15:

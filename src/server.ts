@@ -1,0 +1,28 @@
+// Live Proof service. Env:
+//   SMARTSPECTRA_API_KEY  Presage SmartSpectra developer key
+//   LIVE_PROOF_SECRET     shared with the ShadowTV server, for signed calls
+//   LIVE_PROOF_PORT       default 8787 (bind to 127.0.0.1; put a TLS proxy in front)
+//   LIVE_PROOF_DATA       default ./data/live-proof.json
+//   WHEP_HOSTS            comma-separated playback hosts allowed, default cloudflarestream.com
+
+import { makeServer } from './api.ts';
+import { liveSource, runCheck } from './check.ts';
+import { Scheduler } from './scheduler.ts';
+import { Store } from './store.ts';
+
+const need = (k: string) => { const v = process.env[k]; if (!v) throw new Error(`${k} is not set`); return v; };
+const apiKey = need('SMARTSPECTRA_API_KEY');
+const secret = need('LIVE_PROOF_SECRET');
+if (secret.length < 32) throw new Error('LIVE_PROOF_SECRET must be at least 32 characters');
+const port = Number(process.env.LIVE_PROOF_PORT ?? 8787);
+const whepHosts = (process.env.WHEP_HOSTS ?? 'cloudflarestream.com').split(',').map((s) => s.trim()).filter(Boolean);
+
+const store = new Store(process.env.LIVE_PROOF_DATA ?? 'data/live-proof.json');
+const scheduler = new Scheduler(store, (_slug, whepUrl, onPrompt) => runCheck({ apiKey, source: () => liveSource(whepUrl), rng: Math.random, onPrompt }));
+const server = makeServer({ store, secret, whepHosts, onLive: () => scheduler.sync() });
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), msg: 'live-proof listening', port, live: store.liveChannels().length }));
+  scheduler.sync();
+});
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { scheduler.stop(); server.close(() => process.exit(0)); });

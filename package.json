@@ -1,0 +1,26 @@
+{
+  "name": "shadowtv-live-proof",
+  "version": "0.1.0",
+  "description": "Live Proof: checks that a ShadowTV livestream shows a real, live person, using Presage SmartSpectra on the broadcast itself.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "check": "tsx src/cli-check.ts",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@smartspectra/node-sdk": "^3.5.0",
+    "werift": "^0.24.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

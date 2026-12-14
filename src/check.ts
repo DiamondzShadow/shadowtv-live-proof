@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { createSocket } from 'node:dgram';
 import { evaluate, type Challenge, type Verdict } from './evaluate.ts';
-import { CHECK, PROMPTS, pickChallenge, type Rng } from './challenge.ts';
+import { CHECK, PROMPTS, pickChallenge, promptKinds, type Rng } from './challenge.ts';
 import { fromFile, fromRtp, type FrameStream } from './frames.ts';
 import { Recorder } from './sensor.ts';
 import { watch } from './whep.ts';
@@ -64,7 +64,7 @@ export async function runCheck(opts: {
 }): Promise<CheckOutcome> {
   const now = opts.now ?? Date.now;
   const id = randomUUID();
-  const challenge = pickChallenge(opts.rng, id);
+  const challenge = pickChallenge(opts.rng, id, promptKinds());
   const at = new Date(now()).toISOString();
   const rec = new Recorder(opts.apiKey);
   const src = await opts.source();

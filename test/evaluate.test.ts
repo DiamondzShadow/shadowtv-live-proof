@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluate, maxSwing, typicalSwing, V, type Challenge, type Series } from '../src/evaluate.ts';
-import { pickChallenge, nextCheckDelay, CHECK, SCHEDULE } from '../src/challenge.ts';
+import { pickChallenge, nextCheckDelay, promptKinds, CHECK, SCHEDULE } from '../src/challenge.ts';
 
 const HZ = 15; // frames per second the verifier feeds the SDK
 const LEN = 45_000;
@@ -91,4 +91,12 @@ test('prompts land inside the check with a baseline before them', () => {
     const d = nextCheckDelay(rng, i === 0);
     assert.ok(d >= (i === 0 ? SCHEDULE.firstFromMs : SCHEDULE.nextFromMs));
   }
+});
+
+test('prompt kinds can be limited to the deep breath', () => {
+  assert.deepEqual(promptKinds('deep_breath'), ['deep_breath']);
+  assert.deepEqual(promptKinds('nonsense'), ['deep_breath', 'smile']);
+  for (let i = 0; i < 20; i++) assert.equal(pickChallenge(() => i / 20, 'x', ['deep_breath']).kind, 'deep_breath');
+  assert.equal(pickChallenge(() => 0.1, 'x').kind, 'deep_breath');
+  assert.equal(pickChallenge(() => 0.9, 'x').kind, 'smile');
 });

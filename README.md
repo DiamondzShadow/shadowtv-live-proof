@@ -97,6 +97,7 @@ SMARTSPECTRA_API_KEY=… LIVE_PROOF_SECRET=<32+ random chars> npm start
 | `LIVE_PROOF_PORT` | `8787` | |
 | `LIVE_PROOF_DATA` / `SCREENING_DATA` | `data/*.json` | |
 | `WHEP_HOSTS` | `cloudflarestream.com` | playback hosts Live Proof may watch |
+| `LIVE_PROOF_PROMPTS` | `deep_breath,smile` | set `deep_breath` if your key has no facial expressions |
 
 **The Screening Room app** (macOS Apple Silicon, Windows x64 or Linux):
 

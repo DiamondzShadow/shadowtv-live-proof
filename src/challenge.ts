@@ -31,8 +31,16 @@ export const SCHEDULE = {
 
 const between = (rng: Rng, lo: number, hi: number) => Math.round(lo + rng() * (hi - lo));
 
-export function pickChallenge(rng: Rng, id: string): Challenge {
-  const kind: ChallengeKind = rng() < 0.5 ? 'deep_breath' : 'smile';
+/** Prompt kinds this deployment uses. LIVE_PROOF_PROMPTS=deep_breath when the SmartSpectra key has no expressions
+ *  (metrics a key isn't authorized for are silently left out, which would make every smile check "couldn't tell"). */
+export function promptKinds(env = process.env.LIVE_PROOF_PROMPTS): ChallengeKind[] {
+  const kinds = (env ?? 'deep_breath,smile').split(',').map((s) => s.trim()).filter((s): s is ChallengeKind => s === 'deep_breath' || s === 'smile');
+  return kinds.length ? kinds : ['deep_breath', 'smile'];
+}
+
+export function pickChallenge(rng: Rng, id: string, kinds: ChallengeKind[] = ['deep_breath', 'smile']): Challenge {
+  const r = rng();
+  const kind: ChallengeKind = kinds[Math.min(kinds.length - 1, Math.floor(r * kinds.length))];
   return { id, kind, issuedAt: between(rng, CHECK.promptFromMs, CHECK.promptToMs), windowMs: CHECK.windowMs };
 }
 

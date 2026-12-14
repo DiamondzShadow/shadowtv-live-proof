@@ -9,6 +9,7 @@
 //   Signed:  POST /v1/screenings {channel, title, videoUrl, runtimeSec} → {id, code}
 //            GET  /v1/screenings?channel=…                 → the channel's screenings
 //            GET  /v1/screenings/:id/results?channel=…     → curve + moments (locked under 3 viewers)
+//            POST /v1/screenings/:id/delete {channel}      → deletes it and everything collected for it
 //   Public, with the join code (the viewer app):
 //            GET  /v1/join/:id?code=…                      → title, video URL, runtime
 //            POST /v1/join/:id/reactions {code, viewer, samples}
@@ -142,6 +143,11 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; se
           const ch = url.searchParams.get('channel') ?? '';
           return SLUG.test(ch) ? send(res, 200, { screenings: opts.screenings.list(ch) }) : send(res, 400, { error: 'bad channel' });
         }
+      }
+      const del = path.match(/^\/v1\/screenings\/([a-f0-9]{16})\/delete$/);
+      if (opts.screenings && method === 'POST' && del) {
+        const j = JSON.parse(body) as { channel?: string };
+        return opts.screenings.remove(del[1], j.channel ?? '') ? send(res, 200, { deleted: true }) : send(res, 404, { error: 'not found' });
       }
       const resu = path.match(/^\/v1\/screenings\/([a-f0-9]{16})\/results$/);
       if (opts.screenings && method === 'GET' && resu) {

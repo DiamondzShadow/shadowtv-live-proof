@@ -28,6 +28,7 @@ export interface Status {
 }
 
 const KEEP = 200; // checks kept per channel
+export const RETAIN_DAYS = 30; // and none older than this
 
 export class Store {
   private data: Record<string, Channel> = {};
@@ -70,6 +71,8 @@ export class Store {
     const c = this.ch(slug);
     c.checks.push({ id: r.id, kind: r.kind, at: r.at, result: r.result, reasons: r.reasons, scores: r.scores });
     if (c.checks.length > KEEP) c.checks.splice(0, c.checks.length - KEEP);
+    const cutoff = this.now() - RETAIN_DAYS * 86_400_000;
+    c.checks = c.checks.filter((x) => Date.parse(x.at) >= cutoff);
     this.save();
   }
 

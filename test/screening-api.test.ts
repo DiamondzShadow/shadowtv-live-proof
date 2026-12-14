@@ -58,6 +58,9 @@ test('screening: create (signed), join with code, react, stay locked under 3 vie
     assert.equal(open.json.curve.length, 10);
     assert.equal((await call('GET', `/v1/screenings/${id}/results?channel=someone-else`, undefined, true)).status, 404, 'only the owner channel');
     assert.equal((await call('GET', `/v1/screenings?channel=kai`, undefined, true)).json.screenings.length, 1);
+    assert.equal((await call('POST', `/v1/screenings/${id}/delete`, { channel: 'someone-else' }, true)).status, 404, 'only the owner deletes');
+    assert.equal((await call('POST', `/v1/screenings/${id}/delete`, { channel: 'kai' }, true)).json.deleted, true);
+    assert.equal((await call('GET', `/v1/join/${id}?code=${code}`)).status, 404, 'gone');
     screenings.flush();
   } finally { server.close(); }
 });

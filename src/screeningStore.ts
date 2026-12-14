@@ -92,6 +92,17 @@ export class ScreeningStore {
     return { counted };
   }
 
+  /** The creator deletes a screening: its totals and viewer hashes are gone. */
+  remove(id: string, channel: string): boolean {
+    const s = this.data[id];
+    if (!s || s.channel !== channel) return false;
+    delete this.data[id];
+    for (const k of [...this.sent.keys()]) if (k.startsWith(`${id}:`)) { this.sent.delete(k); this.lastPost.delete(k); }
+    this.dirty = true;
+    this.flush();
+    return true;
+  }
+
   list(channel: string) {
     return Object.values(this.data)
       .filter((s) => s.channel === channel)

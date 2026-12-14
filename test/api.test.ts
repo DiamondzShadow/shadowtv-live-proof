@@ -99,6 +99,16 @@ test('badge: a recent pass while live verifies; a later fail removes it; inconcl
   assert.equal(store.status('kai').passedToday, 2);
 });
 
+test('check records older than 30 days are deleted', () => {
+  let t = Date.parse('2026-12-01T00:00:00Z');
+  const store = new Store(join(mkdtempSync(join(tmpdir(), 'lp-')), 's.json'), () => t);
+  const rec = () => ({ id: String(t), kind: 'smile' as const, at: new Date(t).toISOString(), result: 'pass' as const, reasons: [], scores: { face: 1, pulse: 1, response: 1 } });
+  store.addCheck('kai', rec());
+  t += 31 * 86_400_000;
+  store.addCheck('kai', rec());
+  assert.equal(store.history('kai').length, 1);
+});
+
 test('prompts expire with their window', () => {
   let t = 1_000;
   const store = new Store(join(mkdtempSync(join(tmpdir(), 'lp-')), 's.json'), () => t);

@@ -3,3 +3,4 @@ data/
 spike/
 .env
 *.log
+scratch/

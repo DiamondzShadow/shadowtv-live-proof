@@ -38,6 +38,7 @@ function stream(args: string[], cleanup = () => {}): FrameStream {
   let pending: Buffer = Buffer.alloc(0);
   let n = 0;
   let stderr = '';
+  let stopping = false;
   ff.stdout!.on('data', (chunk: Buffer) => {
     pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
     while (pending.length >= size) {
@@ -48,9 +49,9 @@ function stream(args: string[], cleanup = () => {}): FrameStream {
   ff.stderr!.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
   ff.on('close', (code, signal) => {
     cleanup();
-    endCb(code === 0 || signal === 'SIGTERM' ? undefined : new Error(`video decoding stopped (ffmpeg ${code ?? signal}): ${stderr.trim().split('\n').pop() ?? ''}`));
+    endCb(code === 0 || stopping ? undefined : new Error(`video decoding stopped (ffmpeg ${code ?? signal}): ${stderr.trim().split('\n').pop() ?? ''}`));
   });
-  return { onFrame: (cb) => { frameCb = cb; }, onEnd: (cb) => { endCb = cb; }, stop: () => { ff.kill('SIGTERM'); } };
+  return { onFrame: (cb) => { frameCb = cb; }, onEnd: (cb) => { endCb = cb; }, stop: () => { stopping = true; ff.kill('SIGTERM'); } };
 }
 
 /** Frames from the RTP a WHEP session forwards to `port`. */

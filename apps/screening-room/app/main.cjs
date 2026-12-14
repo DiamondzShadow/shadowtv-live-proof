@@ -3,10 +3,46 @@
 // and reach only the Screening Room server named in the join link; nothing else.
 
 const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
 const { join } = require('node:path');
+
+// Packaged app: the SmartSpectra native runtime ships as an extra resource at resources/smartspectra/ (a .dylib/.dll
+// can't be loaded from inside app.asar). Point the SDK at it BEFORE requiring the SDK (the require loads it). Set
+// unconditionally, so an environment variable can't redirect a shipped app to another library.
+if (app.isPackaged) {
+  const LIB = { darwin: 'libsmartspectra_capi.dylib', win32: 'smartspectra_capi.dll', linux: 'libsmartspectra_capi.so' }[process.platform];
+  if (LIB) process.env.SMARTSPECTRA_CAPI_PATH = join(process.resourcesPath, 'smartspectra', LIB);
+  // Windows: load it the way the SDK's own resolver does, so its dependent DLLs are found next to it (and in system
+  // folders) rather than in the working directory or PATH. The SDK's later load then binds to this module.
+  if (process.platform === 'win32' && LIB) {
+    const k32 = require('koffi').load('kernel32.dll');
+    const LoadLibraryExW = k32.func('__stdcall', 'LoadLibraryExW', 'void *', ['str16', 'void *', 'uint32_t']);
+    const LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x100;
+    const LOAD_LIBRARY_SEARCH_DEFAULT_DIRS = 0x1000;
+    if (!LoadLibraryExW(process.env.SMARTSPECTRA_CAPI_PATH, null, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)) {
+      throw new Error('The SmartSpectra runtime could not be loaded');
+    }
+  }
+}
 const { bindSmartSpectraIpc } = require('@smartspectra/node-sdk/main');
+
+// Build check (CI): launch the packaged app with SCREENING_ROOM_SELFTEST=1 to prove the native runtime loads, then exit.
+if (process.env.SCREENING_ROOM_SELFTEST === '1') {
+  try {
+    const { SmartSpectraSDK } = require('@smartspectra/node-sdk');
+    SmartSpectraSDK.availableCameras(); // needs the native library; no camera or key required
+    const msg = `SELFTEST OK: SmartSpectra runtime loaded from ${process.env.SMARTSPECTRA_CAPI_PATH || '(package)'}`;
+    if (process.env.SCREENING_ROOM_SELFTEST_OUT) writeFileSync(process.env.SCREENING_ROOM_SELFTEST_OUT, msg + '\n');
+    console.log(msg);
+    app.exit(0);
+  } catch (e) {
+    const msg = `SELFTEST FAILED: ${e && e.message}`;
+    if (process.env.SCREENING_ROOM_SELFTEST_OUT) writeFileSync(process.env.SCREENING_ROOM_SELFTEST_OUT, msg + '\n');
+    console.error(msg);
+    app.exit(1);
+  }
+}
 
 /** The SmartSpectra key: SMARTSPECTRA_API_KEY, or the line in ~/.smartspectra.env. */
 function apiKey() {
@@ -40,7 +76,7 @@ function createWindow() {
   win.loadFile(join(__dirname, 'index.html'));
 }
 
-app.whenReady().then(() => {
+if (process.env.SCREENING_ROOM_SELFTEST !== '1') app.whenReady().then(() => {
   // Camera only, and only for our own page.
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
     const url = (details && details.requestingUrl) || (wc && wc.getURL()) || '';

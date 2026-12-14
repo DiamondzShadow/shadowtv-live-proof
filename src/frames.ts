@@ -60,6 +60,9 @@ export function fromRtp(codec: WhepSession['codec'], port: number): FrameStream 
   const dir = mkdtempSync(join(tmpdir(), 'live-proof-'));
   const sdp = join(dir, 'in.sdp');
   writeFileSync(sdp, rtpSdp(codec, port));
+  // ffmpeg's SDP input listens on 0.0.0.0:<port> and takes RTP from any sender (its filter_src flag also drops our own
+  // 127.0.0.1 packets, so it can't be used). Run this only behind a firewall that denies inbound UDP from outside;
+  // the production host's firewall allows only TCP 22/80/443.
   return stream(['-protocol_whitelist', 'file,udp,rtp', '-fflags', '+genpts', '-i', sdp], () => rmSync(dir, { recursive: true, force: true }));
 }
 

@@ -43,21 +43,30 @@ export function add(t: Totals, x: Sample) {
   if (x.h != null) inc(t.hSum, t.hN, x.h);
 }
 
-export interface Point { s: number; pulse: number | null; attention: number | null; happy: number | null; n: number }
+export interface Point { s: number; pulse: number | null; attention: number | null; happy: number | null }
 
-/** Averages per bucket of `bucketSec` seconds (60 for the minute-by-minute chart). */
-export function curve(t: Totals, runtimeSec: number, bucketSec = 60): Point[] {
+/**
+ * Averages per bucket of `bucketSec` seconds (60 for the minute-by-minute chart). A second only counts toward a value
+ * when at least `min` viewers contributed to it, so no published number ever rests on fewer than `min` people.
+ */
+export function curve(t: Totals, runtimeSec: number, bucketSec = 60, min = MIN_VIEWERS): Point[] {
   const out: Point[] = [];
   for (let start = 0; start < runtimeSec; start += bucketSec) {
     let dS = 0, dN = 0, aS = 0, aN = 0, hS = 0, hN = 0;
     for (let s = start; s < Math.min(runtimeSec, start + bucketSec); s++) {
-      dS += t.dpSum[s] ?? 0; dN += t.dpN[s] ?? 0;
-      aS += t.aSum[s] ?? 0; aN += t.aN[s] ?? 0;
-      hS += t.hSum[s] ?? 0; hN += t.hN[s] ?? 0;
+      if ((t.dpN[s] ?? 0) >= min) { dS += t.dpSum[s]; dN += t.dpN[s]; }
+      if ((t.aN[s] ?? 0) >= min) { aS += t.aSum[s]; aN += t.aN[s]; }
+      if ((t.hN[s] ?? 0) >= min) { hS += t.hSum[s]; hN += t.hN[s]; }
     }
-    out.push({ s: start, pulse: dN ? dS / dN : null, attention: aN ? aS / aN : null, happy: hN ? hS / hN : null, n: Math.round(aN / Math.max(1, Math.min(bucketSec, runtimeSec - start))) });
+    out.push({ s: start, pulse: dN ? dS / dN : null, attention: aN ? aS / aN : null, happy: hN ? hS / hN : null });
   }
   return out;
+}
+
+/** What the creator sees: rounded, so comparing results before and after one person watched reveals little. */
+export function publish(p: Point): Point {
+  const r = (v: number | null, step: number) => (v == null ? null : Number((Math.round(v / step) * step).toFixed(2)));
+  return { s: p.s, pulse: r(p.pulse, 1), attention: r(p.attention, 0.05), happy: r(p.happy, 0.05) };
 }
 
 export interface Moment { s: number; kind: 'landed' | 'drifted'; pulse: number | null; attention: number | null }
@@ -66,8 +75,8 @@ export interface Moment { s: number; kind: 'landed' | 'drifted'; pulse: number |
  * Where the room reacted: the biggest pulse rises (landed) and the deepest drops in eyes-on-screen (drifted),
  * at least `gapSec` apart, from a `smoothSec` rolling average so one twitchy second doesn't count.
  */
-export function moments(t: Totals, runtimeSec: number, opts = { smoothSec: 15, gapSec: 120, max: 3 }): Moment[] {
-  const per = curve(t, runtimeSec, 1);
+export function moments(t: Totals, runtimeSec: number, opts = { smoothSec: 15, gapSec: 120, max: 3, min: MIN_VIEWERS }): Moment[] {
+  const per = curve(t, runtimeSec, 1, opts.min);
   const roll = (k: 'pulse' | 'attention') => per.map((_, i) => {
     let sum = 0, n = 0;
     for (let j = Math.max(0, i - opts.smoothSec); j <= Math.min(per.length - 1, i + opts.smoothSec); j++) {
@@ -88,7 +97,7 @@ export function moments(t: Totals, runtimeSec: number, opts = { smoothSec: 15, g
   const landed = pick(p, (x, y) => x > y, (v) => v >= 5); // the room's pulse up 5% or more
   const drifted = pick(a, (x, y) => x < y, (v) => v <= meanA - 0.15); // eyes on screen 15 points under the film's own average
   return [
-    ...landed.map((s) => ({ s, kind: 'landed' as const, pulse: p[s], attention: a[s] })),
-    ...drifted.slice(0, 2).map((s) => ({ s, kind: 'drifted' as const, pulse: p[s], attention: a[s] })),
+    ...landed.map((s) => ({ s, kind: 'landed' as const, pulse: p[s] == null ? null : Math.round(p[s]!), attention: a[s] == null ? null : Math.round(a[s]! * 20) / 20 })),
+    ...drifted.slice(0, 2).map((s) => ({ s, kind: 'drifted' as const, pulse: p[s] == null ? null : Math.round(p[s]!), attention: a[s] == null ? null : Math.round(a[s]! * 20) / 20 })),
   ].sort((x, y) => x.s - y.s);
 }

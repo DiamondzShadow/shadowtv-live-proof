@@ -4,7 +4,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { add, clean, curve, emptyTotals, moments, MIN_VIEWERS, type Totals } from './screening.ts';
+import { add, clean, curve, emptyTotals, moments, publish, MIN_VIEWERS, type Totals } from './screening.ts';
 
 export interface Screening {
   id: string;
@@ -15,7 +15,10 @@ export interface Screening {
   createdAt: string;
   codeHash: string;
   salt: string;
-  viewers: string[]; // salted hashes of viewer tokens
+  /** salted hashes of viewers who really watched (gave QUALIFY_SECONDS of pulse readings): only these count toward 3 */
+  viewers: string[];
+  /** per salted viewer hash: how many seconds of pulse readings they gave so far (a count only, no values) */
+  contrib?: Record<string, number>;
   totals: Totals;
 }
 
@@ -23,6 +26,8 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const MAX_SAMPLES_PER_POST = 120;
 const MIN_POST_GAP_MS = 4000;
 const MAX_VIEWERS = 500;
+/** A viewer counts toward the 3-viewer minimum only after a full minute of real pulse readings. */
+export const QUALIFY_SECONDS = 60;
 
 export class ScreeningStore {
   private data: Record<string, Screening> = {};
@@ -73,9 +78,10 @@ export class ScreeningStore {
     const key = `${id}:${vh}`;
     const last = this.lastPost.get(key) ?? 0;
     if (this.now() - last < MIN_POST_GAP_MS) return { error: 'slow down' };
-    if (!s.viewers.includes(vh)) {
-      if (s.viewers.length >= MAX_VIEWERS) return { error: 'screening full' };
-      s.viewers.push(vh);
+    const contrib = (s.contrib ??= {});
+    if (!(vh in contrib)) {
+      if (Object.keys(contrib).length >= MAX_VIEWERS) return { error: 'screening full' };
+      contrib[vh] = 0;
     }
     this.lastPost.set(key, this.now());
     const seen = this.sent.get(key) ?? new Set<number>();
@@ -86,8 +92,10 @@ export class ScreeningStore {
       if (!x || seen.has(x.s)) continue;
       seen.add(x.s);
       add(s.totals, x);
+      if (x.dp != null) contrib[vh]++;
       counted++;
     }
+    if (contrib[vh] >= QUALIFY_SECONDS && !s.viewers.includes(vh)) s.viewers.push(vh);
     if (counted) this.dirty = true;
     return { counted };
   }
@@ -116,6 +124,6 @@ export class ScreeningStore {
     if (!s || s.channel !== channel) return null;
     const base = { id: s.id, title: s.title, runtimeSec: s.runtimeSec, createdAt: s.createdAt, viewers: s.viewers.length, minViewers: MIN_VIEWERS };
     if (s.viewers.length < MIN_VIEWERS) return { ...base, locked: true as const };
-    return { ...base, locked: false as const, curve: curve(s.totals, s.runtimeSec, 60), moments: moments(s.totals, s.runtimeSec) };
+    return { ...base, locked: false as const, curve: curve(s.totals, s.runtimeSec, 60).map(publish), moments: moments(s.totals, s.runtimeSec) };
   }
 }

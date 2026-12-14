@@ -35,9 +35,13 @@ At a random moment in each check, the streamer's studio shows a private prompt (
 - `a`: 1 if one face was steadily in view, else 0 (eyes on screen).
 - `h`: the smile score, rounded to one decimal.
 
-Every 10 seconds the app sends the new seconds to the Screening Room server, with a random token the app made up for this one screening. The token is not tied to any account, name or device ID.
+Every 10 seconds the app sends the new seconds to the Screening Room server, with a random token the app made up for this one screening. The token is not tied to any account, name or device ID. The join code travels in the request body, never in a URL, and the server's web proxy keeps no access log for these requests, so no IP address is recorded next to a screening.
 
-**What is kept.** The server keeps **only running totals per second of the film** (sums and counts). It does not keep any viewer's own row of values. Viewer tokens are stored only as salted hashes, to count how many different people watched. The creator's results page stays locked, showing no numbers at all, until **3 or more** people have watched. After that it shows only the whole room's averages. The join code is stored only as a salted hash. The creator can delete a screening at any time, which erases its totals, its viewer count and its link.
+**What is kept.** The server keeps **only running totals per second of the film** (sums and counts). It does not keep any viewer's own row of values. Viewer tokens are stored only as salted hashes, each with a single count: how many seconds of readings that viewer gave. That count decides whether they really watched.
+
+**What the creator sees.** Nothing at all, not even a partial number, until **3 people have each given at least a full minute of readings**. After that, the creator sees only the room's averages, and only for seconds where 3 or more people contributed. A minute with fewer than 3 people behind it shows as empty. Published averages are rounded (pulse change to whole percent, eyes on screen and smile to 5 points), so comparing the results before and after one more person watches reveals little about that person.
+
+**Deleting.** The join code is stored only as a salted hash. The creator can delete a screening at any time, which erases its totals, its viewer counts and its link.
 
 **What is never kept.** No video, face, name, email, IP-linked profile or heart rate. The viewer's camera picture never leaves their computer.
 
@@ -51,7 +55,8 @@ Every 10 seconds the app sends the new seconds to the Screening Room server, wit
 
 - Every call from ShadowTV to Live Proof is signed (HMAC-SHA256 over the method, path, query and body, valid for 5 minutes).
 - Live Proof only watches playback URLs on Cloudflare Stream hosts, so it cannot be pointed at another server.
-- Viewer uploads need the screening's join code, are rate-limited per viewer, and are validated and clamped.
+- Viewer uploads need the screening's join code, are rate-limited per viewer, and are validated and clamped. Anyone holding a screening's link can send readings to it, so a creator should share the link only with the people they invite.
+- Live Proof decodes the broadcast from a local network port; the server's firewall admits no inbound traffic except web and SSH.
 - The desktop app runs in a sandboxed window that may use the camera and nothing else.
 
 ## Contact

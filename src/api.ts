@@ -11,7 +11,7 @@
 //            GET  /v1/screenings/:id/results?channel=…     → curve + moments (locked under 3 viewers)
 //            POST /v1/screenings/:id/delete {channel}      → deletes it and everything collected for it
 //   Public, with the join code (the viewer app):
-//            GET  /v1/join/:id?code=…                      → title, video URL, runtime
+//            POST /v1/join/:id {code}                      → title, video URL, runtime
 //            POST /v1/join/:id/reactions {code, viewer, samples}
 // ShadowTV signs each call with a shared secret: x-lp-ts (epoch ms) and
 // x-lp-sig = hex HMAC-SHA256(secret, `${ts}\n${method}\n${path+query}\n${sha256hex(body)}`), valid for 5 minutes.
@@ -87,7 +87,7 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; se
         return send(res, 200, opts.store.status(status[1]), true);
       }
       if (method === 'GET' && path === '/health') return send(res, 200, { ok: true });
-      // A join link opened in a browser: explain where it goes. The code (in the #fragment) never reaches the server.
+      // A join link opened in a browser: explain where it goes. Browsers never send the #fragment (the code) to a server.
       if (method === 'GET' && /^\/screening\/[a-f0-9]{16}$/.test(path)) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
         return res.end(SCREENING_PAGE);
@@ -96,8 +96,10 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; se
       // Screening Room, viewer side: the join code is the key.
       const join = path.match(/^\/v1\/join\/([a-f0-9]{16})(\/reactions)?$/);
       if (join && opts.screenings) {
-        if (method === 'GET' && !join[2]) {
-          const sc = opts.screenings.join(join[1], url.searchParams.get('code') ?? '');
+        if (method === 'POST' && !join[2]) {
+          // The code travels in the body, never in the URL, so it can't end up in an access log.
+          const j = JSON.parse(await readBody(req, 4_096)) as { code?: unknown };
+          const sc = opts.screenings.join(join[1], typeof j.code === 'string' ? j.code : '');
           return sc ? send(res, 200, { title: sc.title, videoUrl: sc.videoUrl, runtimeSec: sc.runtimeSec }, true) : send(res, 404, { error: 'not found' }, true);
         }
         if (method === 'POST' && join[2]) {

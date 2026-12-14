@@ -49,8 +49,10 @@ Decision logic: [`src/evaluate.ts`](src/evaluate.ts) (pure, fully tested). Timin
 1. In the ShadowTV studio, the creator adds a screening (title, a link to the video file, its length) and gets a join link to send test viewers. The secret part sits after `#`, so it never reaches a server log.
 2. Each viewer opens the link in the **Screening Room desktop app** ([`apps/screening-room`](apps/screening-room)), reads exactly what will be shared, and chooses *Turn on camera and watch* or *Watch without sharing*.
 3. SmartSpectra runs on the viewer's computer. For each second of the film, the app sends three values: pulse **change** against the viewer's own first minute (never the rate), eyes on screen (0/1), and a rounded smile score.
-4. The server keeps only per-second running totals, never a row per viewer. Results stay locked, showing no numbers, until 3 people have watched.
+4. The server keeps only per-second running totals, never a row per viewer. Results stay locked, showing no numbers, until 3 people have each given a full minute of readings. After that, every published value has 3 or more people behind it, and values are rounded.
 5. The creator's results page shows minute-by-minute pulse change and eyes on screen, plus the moments that **landed** (the room's pulse rose) and where it **drifted** (eyes left the screen).
+
+**Honest limits.** Anyone holding a screening's link can send readings to it, so a determined person could skew one screening's results. Share links only with the people you invite. One link per invitee is the next step.
 
 Aggregation: [`src/screening.ts`](src/screening.ts). What the app measures and sends: [`apps/screening-room/src/reaction.ts`](apps/screening-room/src/reaction.ts).
 
@@ -130,7 +132,7 @@ Signed: each request carries `x-lp-ts` (epoch ms) and `x-lp-sig` = hex HMAC-SHA2
 | `GET /v1/screenings/:id/results?channel=` | results (locked under 3 viewers) |
 | `POST /v1/screenings/:id/delete` `{channel}` | delete a screening and everything collected for it |
 
-Viewer app (join code required): `GET /v1/join/:id?code=` and `POST /v1/join/:id/reactions`.
+Viewer app (join code in the request body, never in a URL): `POST /v1/join/:id` and `POST /v1/join/:id/reactions`.
 
 The ShadowTV side (studio panel, badge, Screening Room pages) lives in the ShadowTV app: `src/lib/liveproof.server.ts`, `src/components/LiveProof.tsx`, `src/components/ScreeningRoom.tsx`.
 

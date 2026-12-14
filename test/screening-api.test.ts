@@ -36,8 +36,9 @@ test('screening: create (signed), join with code, react, stay locked under 3 vie
     const c = await call('POST', '/v1/screenings', { channel: 'kai', title: 'First cut', videoUrl: 'https://x/cut.mp4', runtimeSec: 600 }, true);
     assert.equal(c.status, 200);
     const { id, code } = c.json;
-    assert.equal((await call('GET', `/v1/join/${id}?code=wrong`)).status, 404);
-    const j = await call('GET', `/v1/join/${id}?code=${code}`);
+    assert.equal((await call('POST', `/v1/join/${id}`, { code: 'wrong' })).status, 404);
+    assert.equal((await call('GET', `/v1/join/${id}?code=${code}`)).status, 401, 'no code in URLs');
+    const j = await call('POST', `/v1/join/${id}`, { code });
     assert.equal(j.json.title, 'First cut');
     assert.equal(j.cors, '*', 'the desktop app can call it');
     const samples = Array.from({ length: 60 }, (_, s) => ({ s, dp: s > 30 ? 12 : 0, a: 1, h: 0.2 }));
@@ -60,7 +61,7 @@ test('screening: create (signed), join with code, react, stay locked under 3 vie
     assert.equal((await call('GET', `/v1/screenings?channel=kai`, undefined, true)).json.screenings.length, 1);
     assert.equal((await call('POST', `/v1/screenings/${id}/delete`, { channel: 'someone-else' }, true)).status, 404, 'only the owner deletes');
     assert.equal((await call('POST', `/v1/screenings/${id}/delete`, { channel: 'kai' }, true)).json.deleted, true);
-    assert.equal((await call('GET', `/v1/join/${id}?code=${code}`)).status, 404, 'gone');
+    assert.equal((await call('POST', `/v1/join/${id}`, { code })).status, 404, 'gone');
     screenings.flush();
   } finally { server.close(); }
 });
@@ -72,5 +73,21 @@ test('signatures cover the query string', async () => {
     const sig = sign(SECRET, ts, 'GET', '/v1/screenings?channel=kai', '');
     const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/screenings?channel=other`, { headers: { 'x-lp-ts': String(ts), 'x-lp-sig': sig } });
     assert.equal(r.status, 401);
+  } finally { server.close(); }
+});
+
+test('fake viewers with no real readings never unlock results', async () => {
+  const { server, call, tick } = await setup();
+  try {
+    const { id, code } = (await call('POST', '/v1/screenings', { channel: 'kai', title: 'Cut', videoUrl: 'https://x/cut.mp4', runtimeSec: 600 }, true)).json;
+    for (let i = 0; i < 5; i++) await call('POST', `/v1/join/${id}/reactions`, { code, viewer: `phantom_${String(i).padStart(12, '0')}`, samples: [] });
+    // one more fake that sends attention only, never a pulse reading
+    await call('POST', `/v1/join/${id}/reactions`, { code, viewer: 'phantom_attention_only', samples: Array.from({ length: 100 }, (_, s) => ({ s, a: 1, dp: null })) });
+    tick(5000);
+    const real = Array.from({ length: 90 }, (_, s) => ({ s, dp: 5, a: 1, h: 0.3 }));
+    await call('POST', `/v1/join/${id}/reactions`, { code, viewer: 'one_real_viewer_0001', samples: real });
+    const r = await call('GET', `/v1/screenings/${id}/results?channel=kai`, undefined, true);
+    assert.equal(r.json.locked, true, 'one real viewer plus fakes stays locked');
+    assert.equal(r.json.viewers, 1);
   } finally { server.close(); }
 });

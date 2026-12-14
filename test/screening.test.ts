@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { add, clean, curve, emptyTotals, moments } from '../src/screening.ts';
+import { add, clean, curve, emptyTotals, moments, publish } from '../src/screening.ts';
 
 const RUNTIME = 42 * 60;
 
@@ -31,7 +31,6 @@ function room(viewers = 3) {
 test('curve averages per minute', () => {
   const c = curve(room(), RUNTIME);
   assert.equal(c.length, 42);
-  assert.equal(c[0].n, 3);
   assert.ok(c[11].pulse! > c[5].pulse!, 'minute 11 is hotter than minute 5');
   assert.ok(c[24].attention! < 0.8, 'eyes drift in minute 24');
 });
@@ -50,4 +49,16 @@ test('a flat room has no moments', () => {
   const t = emptyTotals();
   for (let s = 0; s < 600; s++) add(t, { s, dp: 1, a: 1, h: 0.1 });
   assert.deepEqual(moments(t, 600), []);
+});
+
+test('a second with fewer than 3 contributors is never published', () => {
+  const t = emptyTotals();
+  for (let s = 0; s < 120; s++) {
+    for (let v = 0; v < (s < 60 ? 2 : 3); v++) add(t, { s, dp: 10 + v, a: 1, h: 0.5 });
+  }
+  const c = curve(t, 120);
+  assert.equal(c[0].pulse, null, 'minute 1 had only 2 people');
+  assert.equal(c[0].attention, null);
+  assert.ok(c[1].pulse != null, 'minute 2 had 3');
+  assert.deepEqual(publish({ s: 0, pulse: 11.4, attention: 0.83, happy: 0.42 }), { s: 0, pulse: 11, attention: 0.85, happy: 0.4 });
 });

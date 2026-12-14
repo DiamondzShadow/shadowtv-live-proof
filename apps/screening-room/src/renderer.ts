@@ -42,7 +42,8 @@ async function openScreening(apiKey: string) {
   err.textContent = '';
   join = parseJoinLink($<HTMLInputElement>('join-link').value);
   if (!join) { err.textContent = 'That link doesn’t look like a Screening Room link.'; return; }
-  const r = await fetch(`${join.api}/v1/join/${join.id}?code=${encodeURIComponent(join.code)}`).catch(() => null);
+  // The code goes in the body, not the URL, so it never lands in a server log.
+  const r = await fetch(`${join.api}/v1/join/${join.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: join.code }) }).catch(() => null);
   if (!r?.ok) { err.textContent = 'This screening wasn’t found. Check the link with the creator.'; return; }
   film = await r.json();
   for (const el of document.querySelectorAll('[data-title]')) el.textContent = film!.title;

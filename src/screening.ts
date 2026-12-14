@@ -1,0 +1,94 @@
+// Screening Room: how a test audience reacted to a cut, second by second.
+//
+// Each opted-in viewer's app measures on their own computer and sends, for each second of the film it played:
+//   dp  pulse change vs that viewer's own baseline, in percent (rounded, clamped to ±50)
+//   a   eyes on screen: 1 if one face was steadily in view, else 0
+//   h   HAPPY expression score, 0..1 (rounded to 0.1)
+// No pulse rate, no face, no name. The server keeps only running totals per second (no per-viewer rows), and the
+// creator sees results only once at least MIN_VIEWERS different viewers have contributed.
+
+export const MIN_VIEWERS = 3;
+export const MAX_RUNTIME_SEC = 4 * 3600;
+
+export interface Sample { s: number; dp: number | null; a: 0 | 1; h: number | null }
+
+/** Per-second running totals. Arrays indexed by second of the film. */
+export interface Totals {
+  dpSum: number[]; dpN: number[];
+  aSum: number[]; aN: number[];
+  hSum: number[]; hN: number[];
+}
+
+export const emptyTotals = (): Totals => ({ dpSum: [], dpN: [], aSum: [], aN: [], hSum: [], hN: [] });
+
+/** Validates and normalizes one viewer sample; null when it can't be trusted. */
+export function clean(x: unknown, runtimeSec: number): Sample | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Record<string, unknown>;
+  const s = Number(o.s);
+  if (!Number.isInteger(s) || s < 0 || s >= Math.min(runtimeSec, MAX_RUNTIME_SEC)) return null;
+  const a = o.a === 1 ? 1 : o.a === 0 ? 0 : null;
+  if (a === null) return null;
+  const dpRaw = o.dp == null ? null : Number(o.dp);
+  const hRaw = o.h == null ? null : Number(o.h);
+  const dp = dpRaw == null || !Number.isFinite(dpRaw) ? null : Math.max(-50, Math.min(50, Math.round(dpRaw)));
+  const h = hRaw == null || !Number.isFinite(hRaw) ? null : Math.max(0, Math.min(1, Math.round(hRaw * 10) / 10));
+  return { s, dp, a, h };
+}
+
+export function add(t: Totals, x: Sample) {
+  const inc = (sum: number[], n: number[], v: number) => { sum[x.s] = (sum[x.s] ?? 0) + v; n[x.s] = (n[x.s] ?? 0) + 1; };
+  if (x.dp != null) inc(t.dpSum, t.dpN, x.dp);
+  inc(t.aSum, t.aN, x.a);
+  if (x.h != null) inc(t.hSum, t.hN, x.h);
+}
+
+export interface Point { s: number; pulse: number | null; attention: number | null; happy: number | null; n: number }
+
+/** Averages per bucket of `bucketSec` seconds (60 for the minute-by-minute chart). */
+export function curve(t: Totals, runtimeSec: number, bucketSec = 60): Point[] {
+  const out: Point[] = [];
+  for (let start = 0; start < runtimeSec; start += bucketSec) {
+    let dS = 0, dN = 0, aS = 0, aN = 0, hS = 0, hN = 0;
+    for (let s = start; s < Math.min(runtimeSec, start + bucketSec); s++) {
+      dS += t.dpSum[s] ?? 0; dN += t.dpN[s] ?? 0;
+      aS += t.aSum[s] ?? 0; aN += t.aN[s] ?? 0;
+      hS += t.hSum[s] ?? 0; hN += t.hN[s] ?? 0;
+    }
+    out.push({ s: start, pulse: dN ? dS / dN : null, attention: aN ? aS / aN : null, happy: hN ? hS / hN : null, n: Math.round(aN / Math.max(1, Math.min(bucketSec, runtimeSec - start))) });
+  }
+  return out;
+}
+
+export interface Moment { s: number; kind: 'landed' | 'drifted'; pulse: number | null; attention: number | null }
+
+/**
+ * Where the room reacted: the biggest pulse rises (landed) and the deepest drops in eyes-on-screen (drifted),
+ * at least `gapSec` apart, from a `smoothSec` rolling average so one twitchy second doesn't count.
+ */
+export function moments(t: Totals, runtimeSec: number, opts = { smoothSec: 15, gapSec: 120, max: 3 }): Moment[] {
+  const per = curve(t, runtimeSec, 1);
+  const roll = (k: 'pulse' | 'attention') => per.map((_, i) => {
+    let sum = 0, n = 0;
+    for (let j = Math.max(0, i - opts.smoothSec); j <= Math.min(per.length - 1, i + opts.smoothSec); j++) {
+      const v = per[j][k];
+      if (v != null) { sum += v; n++; }
+    }
+    return n ? sum / n : null;
+  });
+  const p = roll('pulse');
+  const a = roll('attention');
+  const pick = (vals: (number | null)[], better: (x: number, y: number) => boolean, ok: (v: number) => boolean) => {
+    const idx = vals.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v != null && ok(x.v)).sort((x, y) => (better(x.v, y.v) ? -1 : 1));
+    const chosen: number[] = [];
+    for (const { i } of idx) if (chosen.every((c) => Math.abs(c - i) >= opts.gapSec)) { chosen.push(i); if (chosen.length >= opts.max) break; }
+    return chosen;
+  };
+  const meanA = (() => { const xs = a.filter((v): v is number => v != null); return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 1; })();
+  const landed = pick(p, (x, y) => x > y, (v) => v >= 5); // the room's pulse up 5% or more
+  const drifted = pick(a, (x, y) => x < y, (v) => v <= meanA - 0.15); // eyes on screen 15 points under the film's own average
+  return [
+    ...landed.map((s) => ({ s, kind: 'landed' as const, pulse: p[s], attention: a[s] })),
+    ...drifted.slice(0, 2).map((s) => ({ s, kind: 'drifted' as const, pulse: p[s], attention: a[s] })),
+  ].sort((x, y) => x.s - y.s);
+}

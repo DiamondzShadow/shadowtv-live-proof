@@ -9,6 +9,7 @@ import { makeServer } from './api.ts';
 import { liveSource, runCheck } from './check.ts';
 import { Scheduler } from './scheduler.ts';
 import { Store } from './store.ts';
+import { ScreeningStore } from './screeningStore.ts';
 
 const need = (k: string) => { const v = process.env[k]; if (!v) throw new Error(`${k} is not set`); return v; };
 const apiKey = need('SMARTSPECTRA_API_KEY');
@@ -19,10 +20,11 @@ const whepHosts = (process.env.WHEP_HOSTS ?? 'cloudflarestream.com').split(',').
 
 const store = new Store(process.env.LIVE_PROOF_DATA ?? 'data/live-proof.json');
 const scheduler = new Scheduler(store, (_slug, whepUrl, onPrompt) => runCheck({ apiKey, source: () => liveSource(whepUrl), rng: Math.random, onPrompt }));
-const server = makeServer({ store, secret, whepHosts, onLive: () => scheduler.sync() });
+const screenings = new ScreeningStore(process.env.SCREENING_DATA ?? 'data/screenings.json');
+const server = makeServer({ store, screenings, secret, whepHosts, onLive: () => scheduler.sync() });
 
 server.listen(port, '127.0.0.1', () => {
   console.log(JSON.stringify({ ts: new Date().toISOString(), msg: 'live-proof listening', port, live: store.liveChannels().length }));
   scheduler.sync();
 });
-for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { scheduler.stop(); server.close(() => process.exit(0)); });
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { scheduler.stop(); screenings.flush(); server.close(() => process.exit(0)); });

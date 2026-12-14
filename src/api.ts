@@ -5,12 +5,20 @@
 //                                POST /v1/enable            → { channel, on }  the streamer turned Live Proof on or off
 //                                GET  /v1/studio/:channel   → { status, prompt } in one call, for the studio panel
 //                                GET  /v1/history/:channel  → recent checks, for the streamer
+// Screening Room:
+//   Signed:  POST /v1/screenings {channel, title, videoUrl, runtimeSec} → {id, code}
+//            GET  /v1/screenings?channel=…                 → the channel's screenings
+//            GET  /v1/screenings/:id/results?channel=…     → curve + moments (locked under 3 viewers)
+//   Public, with the join code (the viewer app):
+//            GET  /v1/join/:id?code=…                      → title, video URL, runtime
+//            POST /v1/join/:id/reactions {code, viewer, samples}
 // ShadowTV signs each call with a shared secret: x-lp-ts (epoch ms) and
-// x-lp-sig = hex HMAC-SHA256(secret, `${ts}\n${method}\n${path}\n${sha256hex(body)}`), valid for 5 minutes.
+// x-lp-sig = hex HMAC-SHA256(secret, `${ts}\n${method}\n${path+query}\n${sha256hex(body)}`), valid for 5 minutes.
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Store } from './store.ts';
+import type { ScreeningStore } from './screeningStore.ts';
 
 const MAX_SKEW_MS = 5 * 60_000;
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -39,7 +47,7 @@ export function allowedWhep(url: string, hosts: string[]): boolean {
 }
 
 function send(res: ServerResponse, code: number, body: unknown, cors = false) {
-  res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...(cors ? { 'access-control-allow-origin': '*' } : {}) });
+  res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(cors ? { 'access-control-allow-origin': '*' } : {}) });
   res.end(JSON.stringify(body));
 }
 
@@ -54,7 +62,7 @@ async function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function makeServer(opts: { store: Store; secret: string; whepHosts: string[]; onLive?: (channel: string, whepUrl: string | null) => void; now?: () => number }) {
+export function makeServer(opts: { store: Store; screenings?: ScreeningStore; secret: string; whepHosts: string[]; onLive?: (channel: string, whepUrl: string | null) => void; now?: () => number }) {
   const changed = (channel: string) => opts.onLive?.(channel, null);
   const now = opts.now ?? Date.now;
   return createServer(async (req, res) => {
@@ -62,7 +70,7 @@ export function makeServer(opts: { store: Store; secret: string; whepHosts: stri
       const url = new URL(req.url ?? '/', 'http://x');
       const path = url.pathname;
       const method = req.method ?? 'GET';
-      if (method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET', 'access-control-max-age': '86400' }); return res.end(); }
+      if (method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' }); return res.end(); }
 
       const status = path.match(/^\/v1\/status\/([^/]+)$/);
       if (method === 'GET' && status) {
@@ -71,8 +79,22 @@ export function makeServer(opts: { store: Store; secret: string; whepHosts: stri
       }
       if (method === 'GET' && path === '/health') return send(res, 200, { ok: true });
 
+      // Screening Room, viewer side: the join code is the key.
+      const join = path.match(/^\/v1\/join\/([a-f0-9]{16})(\/reactions)?$/);
+      if (join && opts.screenings) {
+        if (method === 'GET' && !join[2]) {
+          const sc = opts.screenings.join(join[1], url.searchParams.get('code') ?? '');
+          return sc ? send(res, 200, { title: sc.title, videoUrl: sc.videoUrl, runtimeSec: sc.runtimeSec }, true) : send(res, 404, { error: 'not found' }, true);
+        }
+        if (method === 'POST' && join[2]) {
+          const j = JSON.parse(await readBody(req, 64_000)) as { code?: string; viewer?: string; samples?: unknown[] };
+          const r = opts.screenings.react(join[1], j.code ?? '', j.viewer ?? '', j.samples ?? []);
+          return 'error' in r ? send(res, r.error === 'not found' ? 404 : r.error === 'slow down' ? 429 : 400, r, true) : send(res, 200, r, true);
+        }
+      }
+
       const body = method === 'POST' ? await readBody(req) : '';
-      const signed = verify(opts.secret, { method, path, body, ts: req.headers['x-lp-ts'] as string, sig: req.headers['x-lp-sig'] as string }, now());
+      const signed = verify(opts.secret, { method, path: path + url.search, body, ts: req.headers['x-lp-ts'] as string, sig: req.headers['x-lp-sig'] as string }, now());
       if (!signed) return send(res, 401, { error: 'unsigned' });
 
       if (method === 'POST' && path === '/v1/live') {
@@ -94,6 +116,25 @@ export function makeServer(opts: { store: Store; secret: string; whepHosts: stri
       if (method === 'GET' && studio && SLUG.test(studio[1])) return send(res, 200, { status: opts.store.status(studio[1]), prompt: opts.store.prompt(studio[1]) });
       const prompt = path.match(/^\/v1\/prompt\/([^/]+)$/);
       if (method === 'GET' && prompt && SLUG.test(prompt[1])) return send(res, 200, { prompt: opts.store.prompt(prompt[1]) });
+      if (opts.screenings && path === '/v1/screenings') {
+        if (method === 'POST') {
+          const j = JSON.parse(body) as { channel?: string; title?: string; videoUrl?: string; runtimeSec?: number };
+          const ok = j.channel && SLUG.test(j.channel) && typeof j.title === 'string' && j.title.trim().length >= 1 && j.title.length <= 80
+            && typeof j.videoUrl === 'string' && /^https:\/\//.test(j.videoUrl) && j.videoUrl.length <= 2000
+            && Number.isInteger(j.runtimeSec) && j.runtimeSec! > 0 && j.runtimeSec! <= 4 * 3600;
+          if (!ok) return send(res, 400, { error: 'bad screening' });
+          return send(res, 200, opts.screenings.create(j.channel!, j.title!.trim(), j.videoUrl!, j.runtimeSec!));
+        }
+        if (method === 'GET') {
+          const ch = url.searchParams.get('channel') ?? '';
+          return SLUG.test(ch) ? send(res, 200, { screenings: opts.screenings.list(ch) }) : send(res, 400, { error: 'bad channel' });
+        }
+      }
+      const resu = path.match(/^\/v1\/screenings\/([a-f0-9]{16})\/results$/);
+      if (opts.screenings && method === 'GET' && resu) {
+        const r = opts.screenings.results(resu[1], url.searchParams.get('channel') ?? '');
+        return r ? send(res, 200, r) : send(res, 404, { error: 'not found' });
+      }
       const hist = path.match(/^\/v1\/history\/([^/]+)$/);
       if (method === 'GET' && hist && SLUG.test(hist[1])) return send(res, 200, { checks: opts.store.history(hist[1]) });
       return send(res, 404, { error: 'not found' });

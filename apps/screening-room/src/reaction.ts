@@ -3,6 +3,26 @@
 // face was steadily in view; the smile score is rounded. This is all that ever leaves the computer.
 
 export interface Sample { s: number; dp: number | null; a: 0 | 1; h: number | null }
+export interface Guidance { tone: 'ok' | 'fix' | 'wait'; text: string }
+
+// SmartSpectra ValidationCode → what the viewer can do about it.
+const FIX: Record<number, string> = {
+  1: 'No face found · sit in front of the camera',
+  2: 'More than one face · only you in the picture',
+  3: 'Center your face in the picture',
+  4: 'Move a little closer or farther from the screen',
+  5: 'Too dark · face a window or a lamp',
+  6: 'Too bright · move out of direct light',
+  7: 'Sit back a little so your shoulders show',
+  10: 'Camera adjusting…',
+  11: 'Camera too slow · add light or close other apps using it',
+  12: 'Hold still a moment',
+  13: 'Move back a little',
+  14: 'Move a little closer',
+  15: 'Move down a little so your face is in the middle',
+  16: 'Move up a little so your face is in the middle',
+  17: 'Face the screen',
+};
 
 const OK = 0; // SmartSpectra ValidationCode.kOk
 const CONFIDENT = 40; // pulse confidence SmartSpectra treats as stable
@@ -15,6 +35,7 @@ export class ReactionMeter {
   private base: number | null = null;
   private pulse: { v: number; t: number } | null = null;
   private valid: { ok: boolean; t: number } | null = null;
+  private lastCode: { code: number; t: number } | null = null;
   private happy: { v: number; t: number } | null = null;
 
   onPulse(value: number, confidence: number, t: number) {
@@ -33,6 +54,21 @@ export class ReactionMeter {
 
   onValidation(code: number, t: number) {
     this.valid = { ok: code === OK, t };
+    this.lastCode = { code, t };
+  }
+
+  /** What to tell the viewer under their camera right now, from SmartSpectra's own readiness codes. */
+  guidance(now: number): Guidance {
+    const code = this.lastCode && now - this.lastCode.t <= FRESH_MS ? this.lastCode.code : null;
+    if (code == null) return { tone: 'wait', text: 'Starting the camera…' };
+    if (code !== OK) return { tone: 'fix', text: FIX[code] ?? 'Adjusting… keep your face in the picture' };
+    const pulseFresh = !!this.pulse && now - this.pulse.t <= FRESH_MS;
+    if (!pulseFresh) return { tone: 'wait', text: 'Face found · hold still, the pulse reading takes a few seconds' };
+    if (this.base == null && this.baseStart != null) {
+      const left = Math.max(1, Math.ceil((BASELINE_MS - (now - this.baseStart)) / 1000));
+      return { tone: 'ok', text: `Reading you ✓ · learning your normal, ${left}s left` };
+    }
+    return { tone: 'ok', text: 'Reading you ✓' };
   }
 
   onHappy(score: number, t: number) {

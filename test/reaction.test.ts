@@ -42,3 +42,20 @@ test('join links: https, id, and the code in the fragment', () => {
   assert.equal(parseJoinLink('nonsense'), null);
   assert.match(viewerToken(), /^[A-Za-z0-9_-]{24}$/);
 });
+
+test('guidance under the camera follows SmartSpectra readiness', () => {
+  const m = new ReactionMeter();
+  assert.equal(m.guidance(0).text, 'Starting the camera…');
+  m.onValidation(5, 1000);
+  assert.deepEqual(m.guidance(1500), { tone: 'fix', text: 'Too dark · face a window or a lamp' });
+  m.onValidation(0, 2000);
+  assert.equal(m.guidance(2500).tone, 'wait'); // face OK, no confident pulse yet
+  m.onPulse(70, 20, 3000); // low confidence: still waiting
+  assert.equal(m.guidance(3500).tone, 'wait');
+  m.onPulse(70, 80, 4000);
+  m.onValidation(0, 4000);
+  assert.deepEqual(m.guidance(4000), { tone: 'ok', text: 'Reading you ✓ · learning your normal, 60s left' });
+  m.onValidation(99, 5000);
+  assert.equal(m.guidance(5000).tone, 'fix'); // unknown code still asks to adjust
+  assert.equal(m.guidance(20_000).text, 'Starting the camera…'); // stale status
+});

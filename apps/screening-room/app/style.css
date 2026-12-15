@@ -56,3 +56,8 @@ body { display: flex; flex-direction: column; }
 .self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .self .caption { position: absolute; left: 10px; bottom: 10px; padding: 3px 6px; background: var(--bg); color: var(--fg-soft); font-size: 9px; }
 .lead { font-size: 22px; }
+
+.guide { margin: 8px 0 0; font-size: 11px; line-height: 1.4; color: var(--fg-soft); }
+.guide[data-tone='fix'] { color: var(--accent); }
+.guide[data-tone='fix']::before { content: '→ '; }
+.guide[data-tone='ok'] { color: var(--fg); }

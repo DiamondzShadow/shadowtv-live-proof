@@ -84,6 +84,15 @@ async function start(apiKey: string, share = true) {
     }
   }
   setSharingUi();
+  // Live guidance under the camera, from SmartSpectra's readiness codes (stays on this computer).
+  timers.push(window.setInterval(() => {
+    const g = $('guide');
+    g.hidden = !sharing;
+    if (!sharing) return;
+    const { tone, text } = meter.guidance(Date.now());
+    if (g.textContent !== text) g.textContent = text;
+    g.dataset.tone = tone;
+  }, 500));
   // One sample per second of the film while it plays; sent every 10 s.
   timers.push(window.setInterval(() => {
     if (!sharing || video.paused || video.ended) return;
@@ -115,6 +124,7 @@ function setSharingUi() {
   $('cam-state').classList.toggle('live', sharing);
   $('stop-sharing').hidden = !sharing;
   $('self-wrap').hidden = !sharing;
+  $('guide').hidden = !sharing;
 }
 
 async function flush() {

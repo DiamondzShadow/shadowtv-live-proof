@@ -10,6 +10,7 @@
 //            GET  /v1/screenings?channel=…                 → the channel's screenings
 //            GET  /v1/screenings/:id/results?channel=…     → curve + moments (locked under 3 viewers)
 //            POST /v1/screenings/:id/delete {channel}      → deletes it and everything collected for it
+//            GET  /v1/channel/:ch/attention                → every tested video, ranked by how well it held people
 //   Public, with the join code (the viewer app):
 //            POST /v1/join/:id {code}                      → title, video URL, runtime
 //            POST /v1/join/:id/reactions {code, viewer, samples}
@@ -162,6 +163,8 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; sc
         const r = opts.screenings.results(resu[1], url.searchParams.get('channel') ?? '');
         return r ? send(res, 200, r) : send(res, 404, { error: 'not found' });
       }
+      const att = path.match(/^\/v1\/channel\/([^/]+)\/attention$/);
+      if (opts.screenings && method === 'GET' && att) return SLUG.test(att[1]) ? send(res, 200, opts.screenings.channelAttention(att[1])) : send(res, 400, { error: 'bad channel' });
       const hist = path.match(/^\/v1\/history\/([^/]+)$/);
       if (method === 'GET' && hist && SLUG.test(hist[1])) return send(res, 200, { checks: opts.store.history(hist[1]) });
       return send(res, 404, { error: 'not found' });

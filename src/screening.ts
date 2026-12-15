@@ -127,3 +127,36 @@ export function moments(t: Totals, runtimeSec: number, opts = { smoothSec: 15, g
     ...drifted.slice(0, 2).map((s) => ({ s, kind: 'drifted' as const, pulse: p[s] == null ? null : Math.round(p[s]!), attention: a[s] == null ? null : Math.round(a[s]! * 20) / 20 })),
   ].sort((x, y) => x.s - y.s);
 }
+
+export interface VideoAttention {
+  /**
+   * share of the starting audience still watching, per minute, rounded to 10%; a minute with fewer than MIN_VIEWERS
+   * still watching is null (shown as "under 3"); the whole list is null when fewer than MIN_VIEWERS started
+   */
+  retention: (number | null)[] | null;
+  /** eyes on screen across the whole video (seconds with 3+ viewers), rounded to 5 points */
+  eyesOn: number | null;
+  /** average pulse change across the video (seconds with 3+ viewers), whole percent */
+  pulseLift: number | null;
+  /** first minute where under 70% of the starting audience (or under MIN_VIEWERS) is still watching, in seconds; null if never */
+  losesAt: number | null;
+}
+
+/** One video's attention summary for the channel dashboard: shown only when 3+ viewers started, every value rounded. */
+export function videoAttention(t: Totals, runtimeSec: number, min = MIN_VIEWERS): VideoAttention {
+  const minutes = Math.max(1, Math.ceil(runtimeSec / 60));
+  const present = Array.from({ length: minutes }, (_, m) => {
+    let most = 0;
+    for (let s = m * 60; s < Math.min(runtimeSec, (m + 1) * 60); s++) most = Math.max(most, t.aN[s] ?? 0);
+    return most;
+  });
+  const start = present[0];
+  const retention = start >= min ? present.map((n) => (n >= min ? Math.min(1, Math.round((n / start) * 10) / 10) : null)) : null;
+  const losesAt = retention ? (() => { const i = retention.findIndex((r) => r === null || r < 0.7); return i < 0 ? null : i * 60; })() : null;
+  let aS = 0, aN = 0, dS = 0, dN = 0;
+  for (let s = 0; s < runtimeSec; s++) {
+    if ((t.aN[s] ?? 0) >= min) { aS += t.aSum[s]; aN += t.aN[s]; }
+    if ((t.dpN[s] ?? 0) >= min) { dS += t.dpSum[s]; dN += t.dpN[s]; }
+  }
+  return { retention, eyesOn: aN ? Math.round((aS / aN) * 20) / 20 : null, pulseLift: dN ? Math.round(dS / dN) : null, losesAt };
+}

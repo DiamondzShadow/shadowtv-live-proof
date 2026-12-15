@@ -4,7 +4,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { add, cameraIssues, clean, curve, emptyTotals, moments, publish, MIN_VIEWERS, type Totals } from './screening.ts';
+import { add, cameraIssues, clean, curve, emptyTotals, moments, publish, videoAttention, MIN_VIEWERS, type Totals } from './screening.ts';
 
 export interface Screening {
   id: string;
@@ -116,6 +116,36 @@ export class ScreeningStore {
       .filter((s) => s.channel === channel)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((s) => ({ id: s.id, title: s.title, createdAt: s.createdAt, runtimeSec: s.runtimeSec, viewers: s.viewers.length }));
+  }
+
+  /**
+   * The channel dashboard: every screening of the channel, ranked by how well it held people (eyes on screen, then pulse
+   * lift). Videos still under MIN_VIEWERS are listed as waiting, with no numbers.
+   */
+  channelAttention(channel: string) {
+    const videos = Object.values(this.data).filter((s) => s.channel === channel).map((s) => {
+      const base = { id: s.id, title: s.title, createdAt: s.createdAt, runtimeSec: s.runtimeSec, viewers: s.viewers.length, minViewers: MIN_VIEWERS };
+      if (s.viewers.length < MIN_VIEWERS) return { ...base, locked: true as const };
+      const m = moments(s.totals, s.runtimeSec);
+      return { ...base, locked: false as const, ...videoAttention(s.totals, s.runtimeSec), best: m.filter((x) => x.kind === 'landed').reduce<(typeof m)[number] | null>((b, x) => (b == null || (x.pulse ?? -Infinity) > (b.pulse ?? -Infinity) ? x : b), null), drift: m.filter((x) => x.kind === 'drifted') };
+    });
+    const open = videos.filter((v): v is Extract<typeof v, { locked: false }> => !v.locked);
+    open.sort((a, b) => (b.eyesOn ?? 0) - (a.eyesOn ?? 0) || (b.pulseLift ?? -99) - (a.pulseLift ?? -99));
+    const waiting = videos.filter((v) => v.locked).sort((a, b) => b.viewers - a.viewers);
+    const losses = open.map((v) => v.losesAt).filter((x): x is number => x != null).sort((a, b) => a - b);
+    const eyes = open.map((v) => v.eyesOn).filter((x): x is number => x != null);
+    return {
+      channel,
+      summary: {
+        tested: videos.length,
+        watched: videos.reduce((n, v) => n + v.viewers, 0),
+        eyesOn: eyes.length ? Math.round((eyes.reduce((a, b) => a + b, 0) / eyes.length) * 20) / 20 : null,
+        bestLift: open.reduce<number | null>((m, v) => (v.pulseLift != null && (m == null || v.pulseLift > m) ? v.pulseLift : m), null),
+        losesAt: losses.length ? losses[Math.floor(losses.length / 2)] : null,
+        waiting: waiting.length,
+      },
+      videos: [...open, ...waiting],
+    };
   }
 
   /** Results for the creator; locked (no numbers at all) until MIN_VIEWERS have contributed. */

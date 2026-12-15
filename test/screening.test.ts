@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { add, clean, curve, emptyTotals, moments, publish } from '../src/screening.ts';
+import { add, clean, curve, emptyTotals, moments, publish, videoAttention } from '../src/screening.ts';
 
 const RUNTIME = 42 * 60;
 
@@ -72,4 +72,19 @@ test('camera tips are kept only as room-level counts', () => {
   assert.deepEqual(t.why, { light: 2, ok: 1 }); // unknown reasons are dropped, nothing kept per second
   assert.equal(clean({ s: 1, a: 0, q: 'light' }, 60)!.q, 'light');
   assert.equal('q' in clean({ s: 1, a: 0 }, 60)!, false);
+});
+
+test('video attention: retention by minute, eyes on, pulse lift, where it loses people', () => {
+  const t = emptyTotals();
+  // 4 viewers; two leave after minute 2; everyone watching has eyes on 3 seconds in 4 and pulse +4
+  for (let v = 0; v < 4; v++) for (let s = 0; s < (v < 2 ? 300 : 120); s++) add(t, { s, dp: 4, a: s % 4 === 0 ? 0 : 1, h: null });
+  const r = videoAttention(t, 300);
+  assert.deepEqual(r.retention, [1, 1, null, null, null], 'under 3 still watching: not shown');
+  assert.equal(r.losesAt, 120);
+  assert.equal(r.eyesOn, 0.75);
+  assert.equal(r.pulseLift, 4);
+  // under 3 viewers: nothing
+  const few = emptyTotals();
+  for (let v = 0; v < 2; v++) for (let s = 0; s < 120; s++) add(few, { s, dp: 4, a: 1, h: null });
+  assert.deepEqual(videoAttention(few, 120), { retention: null, eyesOn: null, pulseLift: null, losesAt: null });
 });

@@ -60,6 +60,13 @@ test('screening: create (signed), join with code, react, stay locked under 3 vie
     assert.equal(open.json.locked, false);
     assert.deepEqual(open.json.cameraIssues, { light: 0.2 }, 'camera tips with results: shares, no ok');
     assert.equal(open.json.viewers, 3);
+    assert.equal((await call('GET', '/v1/channel/kai/attention')).status, 401, 'the dashboard needs a signature');
+    const dash = (await call('GET', '/v1/channel/kai/attention', undefined, true)).json;
+    assert.equal(dash.summary.tested, 1);
+    assert.equal(dash.videos[0].locked, false);
+    assert.deepEqual(dash.videos[0].retention, [1, null, null, null, null, null, null, null, null, null], 'everyone watched the first minute of ten, then left');
+    assert.equal(dash.videos[0].losesAt, 60);
+    assert.equal(dash.videos[0].eyesOn, 1);
     assert.equal(open.json.curve.length, 10);
     assert.equal((await call('GET', `/v1/screenings/${id}/results?channel=someone-else`, undefined, true)).status, 404, 'only the owner channel');
     assert.equal((await call('GET', `/v1/screenings?channel=kai`, undefined, true)).json.screenings.length, 1);

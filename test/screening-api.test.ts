@@ -42,7 +42,7 @@ test('screening: create (signed), join with code, react, stay locked under 3 vie
     assert.equal(j.json.title, 'First cut');
     assert.equal(j.json.sdkKey, 'test-sdk-key', 'the app gets its key from the screening');
     assert.equal(j.cors, '*', 'the desktop app can call it');
-    const samples = Array.from({ length: 60 }, (_, s) => ({ s, dp: s > 30 ? 12 : 0, a: 1, h: 0.2 }));
+    const samples = Array.from({ length: 60 }, (_, s) => ({ s, dp: s > 30 ? 12 : 0, a: 1, h: 0.2, q: s < 10 ? 'light' : 'ok' }));
     for (const v of ['viewer_aaaaaaaaaaaaaaaa', 'viewer_bbbbbbbbbbbbbbbb']) {
       const r = await call('POST', `/v1/join/${id}/reactions`, { code, viewer: v, samples });
       assert.equal(r.json.counted, 60);
@@ -53,9 +53,12 @@ test('screening: create (signed), join with code, react, stay locked under 3 vie
     const locked = await call('GET', `/v1/screenings/${id}/results?channel=kai`, undefined, true);
     assert.equal(locked.json.locked, true);
     assert.equal(locked.json.curve, undefined, 'no numbers while locked');
+    assert.equal(locked.json.readiness, undefined, 'no camera tips while locked');
+    assert.equal(locked.json.cameraIssues, undefined, 'no camera tips while locked');
     await call('POST', `/v1/join/${id}/reactions`, { code, viewer: 'viewer_cccccccccccccccc', samples });
     const open = await call('GET', `/v1/screenings/${id}/results?channel=kai`, undefined, true);
     assert.equal(open.json.locked, false);
+    assert.deepEqual(open.json.cameraIssues, { light: 0.2 }, 'camera tips with results: shares, no ok');
     assert.equal(open.json.viewers, 3);
     assert.equal(open.json.curve.length, 10);
     assert.equal((await call('GET', `/v1/screenings/${id}/results?channel=someone-else`, undefined, true)).status, 404, 'only the owner channel');

@@ -1,8 +1,22 @@
 // Turns what SmartSpectra reports on this computer into one anonymous sample per second of the film.
 // Pulse becomes a CHANGE against this viewer's own first minute (never the rate itself); attention is whether one
-// face was steadily in view; the smile score is rounded. These are the only readings this app sends; the SDK itself contacts Presage only for its key, model and usage reporting.
+// face was steadily in view; the smile score is rounded. Plus which camera tip was showing (q), counted for the whole room only. These are the only readings this app sends; the SDK itself contacts Presage only for its key, model and usage reporting.
 
-export interface Sample { s: number; dp: number | null; a: 0 | 1; h: number | null }
+export type Readiness = 'ok' | 'no_face' | 'many_faces' | 'framing' | 'light' | 'motion' | 'camera' | 'other';
+export interface Sample { s: number; dp: number | null; a: 0 | 1; h: number | null; q: Readiness }
+
+/** SmartSpectra ValidationCode → the group of camera tip it falls under (what is counted for the room). */
+export function readinessOf(code: number | null): Readiness {
+  if (code == null) return 'camera';
+  if (code === 0) return 'ok';
+  if (code === 1) return 'no_face';
+  if (code === 2) return 'many_faces';
+  if ([3, 4, 7, 13, 14, 15, 16, 17].includes(code)) return 'framing';
+  if (code === 5 || code === 6) return 'light';
+  if (code === 12) return 'motion';
+  if (code === 10 || code === 11) return 'camera';
+  return 'other';
+}
 export interface Guidance { tone: 'ok' | 'fix' | 'wait'; text: string }
 
 // SmartSpectra ValidationCode → what the viewer can do about it.
@@ -85,7 +99,8 @@ export class ReactionMeter {
     const dp = this.base != null && fresh(this.pulse) ? Math.max(-50, Math.min(50, Math.round(((this.pulse!.v - this.base) / this.base) * 100))) : null;
     const a: 0 | 1 = fresh(this.valid) && this.valid!.ok ? 1 : 0;
     const h = fresh(this.happy) ? Math.round(Math.max(0, Math.min(1, this.happy!.v)) * 10) / 10 : null;
-    return { s, dp, a, h };
+    const q = readinessOf(fresh(this.lastCode) ? this.lastCode!.code : null);
+    return { s, dp, a, h, q };
   }
 }
 

@@ -4,7 +4,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { add, clean, curve, emptyTotals, moments, publish, MIN_VIEWERS, type Totals } from './screening.ts';
+import { add, cameraIssues, clean, curve, emptyTotals, moments, publish, MIN_VIEWERS, type Totals } from './screening.ts';
 
 export interface Screening {
   id: string;
@@ -124,6 +124,6 @@ export class ScreeningStore {
     if (!s || s.channel !== channel) return null;
     const base = { id: s.id, title: s.title, runtimeSec: s.runtimeSec, createdAt: s.createdAt, viewers: s.viewers.length, minViewers: MIN_VIEWERS };
     if (s.viewers.length < MIN_VIEWERS) return { ...base, locked: true as const };
-    return { ...base, locked: false as const, curve: curve(s.totals, s.runtimeSec, 60).map(publish), moments: moments(s.totals, s.runtimeSec) };
+    return { ...base, locked: false as const, curve: curve(s.totals, s.runtimeSec, 60).map(publish), moments: moments(s.totals, s.runtimeSec), cameraIssues: cameraIssues(s.totals) };
   }
 }

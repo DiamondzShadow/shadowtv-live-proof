@@ -62,3 +62,14 @@ test('a second with fewer than 3 contributors is never published', () => {
   assert.ok(c[1].pulse != null, 'minute 2 had 3');
   assert.deepEqual(publish({ s: 0, pulse: 11.4, attention: 0.83, happy: 0.42 }), { s: 0, pulse: 11, attention: 0.85, happy: 0.4 });
 });
+
+test('camera tips are kept only as room-level counts', () => {
+  const t = emptyTotals();
+  for (const q of ['light', 'light', 'ok', 'bogus', undefined]) {
+    const x = clean({ s: 1, a: 0, dp: null, h: null, q }, 60);
+    if (x) add(t, x);
+  }
+  assert.deepEqual(t.why, { light: 2, ok: 1 }); // unknown reasons are dropped, nothing kept per second
+  assert.equal(clean({ s: 1, a: 0, q: 'light' }, 60)!.q, 'light');
+  assert.equal('q' in clean({ s: 1, a: 0 }, 60)!, false);
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ReactionMeter, parseJoinLink, viewerToken } from '../apps/screening-room/src/reaction.ts';
+import { ReactionMeter, parseJoinLink, readinessOf, viewerToken } from '../apps/screening-room/src/reaction.ts';
 
 test('pulse is sent only as a change against the viewer’s own first minute', () => {
   const m = new ReactionMeter();
@@ -58,4 +58,16 @@ test('guidance under the camera follows SmartSpectra readiness', () => {
   m.onValidation(99, 5000);
   assert.equal(m.guidance(5000).tone, 'fix'); // unknown code still asks to adjust
   assert.equal(m.guidance(20_000).text, 'Starting the camera…'); // stale status
+});
+
+test('each second carries which camera tip group was showing', () => {
+  assert.equal(readinessOf(5), 'light');
+  assert.equal(readinessOf(15), 'framing');
+  assert.equal(readinessOf(0), 'ok');
+  assert.equal(readinessOf(null), 'camera');
+  assert.equal(readinessOf(99), 'other');
+  const m = new ReactionMeter();
+  m.onValidation(1, 1000);
+  assert.equal(m.sample(0, 1500).q, 'no_face');
+  assert.equal(m.sample(1, 60_000).q, 'camera'); // no fresh status
 });

@@ -33,17 +33,18 @@ At a random moment in each check, the streamer's studio shows a private prompt (
 
 **How they agree.** The app opens on a consent screen that says what leaves the computer, what stays and what the creator sees, with two choices: *Turn on camera and watch* or *Watch without sharing*. While sharing, the window shows "Camera on · stays on this computer" and a **Stop sharing** button. Stopping turns the camera off and drops any second not yet sent. The camera also turns off when the film ends.
 
-**What is measured, and where.** On the viewer's own computer, SmartSpectra reads their pulse and facial expression while they watch. For each second of the film, the app turns that into three values:
+**What is measured, and where.** On the viewer's own computer, SmartSpectra reads their pulse and facial expression while they watch. For each second of the film, the app turns that into three values and one camera tip:
 
 - `dp`: how much their pulse changed, in percent, compared with their **own** first minute (rounded, kept between −50 and +50). The pulse rate itself is never sent. The first-minute readings used for that comparison are discarded once the comparison point is set.
 - `a`: 1 if one face was steadily in view, else 0 (eyes on screen).
 - `h`: the smile score, rounded to one decimal.
+- `q`: which camera tip was showing under the viewer's picture, as one of a few groups (`ok`, `no_face`, `many_faces`, `framing`, `light`, `motion`, `camera`, `other`).
 
 Every 10 seconds the app sends the new seconds to the Screening Room server, with a random token the app made up for this one screening. The token is not tied to any account, name or device ID. The join code travels in the request body, never in a URL, and the server's web proxy keeps no access log for these requests, so no IP address is recorded next to a screening.
 
-**What is kept.** The server keeps **only running totals per second of the film** (sums and counts). It does not keep any viewer's own row of values. Viewer tokens are stored only as salted hashes, each with a single count: how many seconds of readings that viewer gave. That count decides whether they really watched.
+**What is kept.** The server keeps **only running totals per second of the film** (sums and counts). For the camera tips it keeps one count per group for the whole screening (how many seconds the room saw each tip), with no split by second or by viewer. It does not keep any viewer's own row of values. Viewer tokens are stored only as salted hashes, each with a single count: how many seconds of readings that viewer gave. That count decides whether they really watched.
 
-**What the creator sees.** Nothing at all, not even a partial number, until **3 people have each given at least a full minute of readings**. After that, the creator sees only the room's averages, and only for seconds where 3 or more people contributed. A minute with fewer than 3 people behind it shows as empty. Published averages are rounded (pulse change to whole percent, eyes on screen and smile to 5 points), so comparing the results before and after one more person watches reveals little about that person.
+**What the creator sees.** Nothing at all, not even a partial number, until **3 people have each given at least a full minute of readings**. After that, the creator sees only the room's averages, and only for seconds where 3 or more people contributed. A minute with fewer than 3 people behind it shows as empty. Published averages are rounded (pulse change to whole percent, eyes on screen and smile to 5 points), so comparing the results before and after one more person watches reveals little about that person. With the results comes the room's camera problems: each tip's share of all the room's seconds (for example "too dark: 20%"), rounded to 10%, without the "ok" share.
 
 **Deleting.** The join code is stored only as a salted hash. The creator can delete a screening at any time, which erases its totals, its viewer counts and its link.
 

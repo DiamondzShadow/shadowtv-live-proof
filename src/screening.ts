@@ -4,19 +4,26 @@
 //   dp  pulse change vs that viewer's own baseline, in percent (rounded, clamped to ±50)
 //   a   eyes on screen: 1 if one face was steadily in view, else 0
 //   h   HAPPY expression score, 0..1 (rounded to 0.1)
+//   q   which camera tip was showing (a reason from READINESS, e.g. 'light'); kept only as room-level counts
 // No pulse rate, no face, no name. The server keeps only running totals per second (no per-viewer rows), and the
 // creator sees results only once at least MIN_VIEWERS different viewers have contributed.
 
 export const MIN_VIEWERS = 3;
 export const MAX_RUNTIME_SEC = 4 * 3600;
 
-export interface Sample { s: number; dp: number | null; a: 0 | 1; h: number | null }
+/** Why a face could or couldn't be read, as SmartSpectra's readiness codes grouped into what the viewer can fix. */
+export const READINESS = ['ok', 'no_face', 'many_faces', 'framing', 'light', 'motion', 'camera', 'other'] as const;
+export type Readiness = typeof READINESS[number];
+
+export interface Sample { s: number; dp: number | null; a: 0 | 1; h: number | null; q?: Readiness }
 
 /** Per-second running totals. Arrays indexed by second of the film. */
 export interface Totals {
   dpSum: number[]; dpN: number[];
   aSum: number[]; aN: number[];
   hSum: number[]; hN: number[];
+  /** seconds of the whole room per readiness reason (no per-second or per-viewer split) */
+  why?: Partial<Record<Readiness, number>>;
 }
 
 export const emptyTotals = (): Totals => ({ dpSum: [], dpN: [], aSum: [], aN: [], hSum: [], hN: [] });
@@ -33,7 +40,25 @@ export function clean(x: unknown, runtimeSec: number): Sample | null {
   const hRaw = o.h == null ? null : Number(o.h);
   const dp = dpRaw == null || !Number.isFinite(dpRaw) ? null : Math.max(-50, Math.min(50, Math.round(dpRaw)));
   const h = hRaw == null || !Number.isFinite(hRaw) ? null : Math.max(0, Math.min(1, Math.round(hRaw * 10) / 10));
-  return { s, dp, a, h };
+  const q = typeof o.q === 'string' && (READINESS as readonly string[]).includes(o.q) ? (o.q as Readiness) : undefined;
+  return q ? { s, dp, a, h, q } : { s, dp, a, h };
+}
+
+/**
+ * The room's camera problems, as each group's share of all the room's seconds, rounded to 10%, without 'ok' (which
+ * would equal eyes-on-screen time). Shown only with unlocked results; groups under 5% are left out.
+ */
+export function cameraIssues(t: Totals): Partial<Record<Readiness, number>> {
+  const why = t.why ?? {};
+  const total = Object.values(why).reduce((a, b) => a + (b ?? 0), 0);
+  const out: Partial<Record<Readiness, number>> = {};
+  if (!total) return out;
+  for (const q of READINESS) {
+    if (q === 'ok') continue;
+    const share = Math.round(((why[q] ?? 0) / total) * 10) / 10;
+    if (share > 0) out[q] = share;
+  }
+  return out;
 }
 
 export function add(t: Totals, x: Sample) {
@@ -41,6 +66,7 @@ export function add(t: Totals, x: Sample) {
   if (x.dp != null) inc(t.dpSum, t.dpN, x.dp);
   inc(t.aSum, t.aN, x.a);
   if (x.h != null) inc(t.hSum, t.hN, x.h);
+  if (x.q) { t.why ??= {}; t.why[x.q] = (t.why[x.q] ?? 0) + 1; }
 }
 
 export interface Point { s: number; pulse: number | null; attention: number | null; happy: number | null }

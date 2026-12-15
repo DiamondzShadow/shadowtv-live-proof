@@ -2,7 +2,7 @@
 
 Two practical uses of [Presage SmartSpectra](https://presagetech.com) for live video, built for [ShadowTV](https://shadowtv.diamondz.one):
 
-- **Live Proof** checks that a livestream shows a real person, live, right now. It does this on the broadcast itself, the same picture viewers get, so a replay, a pre-recorded loop or a generated face has a hard time passing. Channels that pass carry a **Verified live** badge.
+- **Live Proof** checks that a livestream shows a real person, live, right now. It does this on the broadcast itself, the same picture viewers get, so a replay, a pre-recorded loop or a generated face has a hard time passing. Channels that pass carry a **Verified live** badge. The pass/fail rules are ours, built on SmartSpectra's physiological signals; Live Proof confirms a responsive person, not who they are.
 - **Screening Room** lets a creator test a cut with a few invited viewers before it premieres. Their reactions are read on their own computers, and only anonymous, second-by-second changes are shared. The creator gets a minute-by-minute curve of where the room leaned in and where it drifted.
 
 How each one gets consent and handles data is in [docs/CONSENT.md](docs/CONSENT.md).
@@ -100,9 +100,9 @@ SMARTSPECTRA_API_KEY=… LIVE_PROOF_SECRET=<32+ random chars> npm start
 | `LIVE_PROOF_DATA` / `SCREENING_DATA` | `data/*.json` | |
 | `WHEP_HOSTS` | `cloudflarestream.com` | playback hosts Live Proof may watch |
 | `LIVE_PROOF_PROMPTS` | `deep_breath,smile` | set `deep_breath` if your key has no facial expressions |
-| `SCREENING_SDK_KEY` | (unset) | a separate key handed to Screening Room viewers' apps, never the main one; unset = viewers can watch but not share |
+| `SCREENING_SDK_KEY` | (unset) | the key handed to Screening Room viewers' apps; best as a separate key revocable on its own (during testing it is the main key, links go only to invited testers); unset = viewers can watch but not share |
 
-**The Screening Room app for viewers:** download it from [Releases](https://github.com/DiamondzShadow/shadowtv-live-proof/releases/latest) (Mac with Apple Silicon, or Windows), open it, paste the link the creator sent, and watch. The app gets its SmartSpectra key from the screening (a separate `SCREENING_SDK_KEY`, never the server's main key), so viewers set nothing up. The installers are built by GitHub Actions ([`.github/workflows/screening-room.yml`](.github/workflows/screening-room.yml)) when a `screening-room-v*` tag is pushed. Until the app is signed with an Apple Developer ID, macOS asks once: System Settings → Privacy & Security → Open Anyway.
+**The Screening Room app for viewers:** download it from [Releases](https://github.com/DiamondzShadow/shadowtv-live-proof/releases/latest) (Mac with Apple Silicon, or Windows), open it, paste the link the creator sent, and watch. The app gets its SmartSpectra key from the screening (`SCREENING_SDK_KEY`; see [docs/CONSENT.md](docs/CONSENT.md#security) for how it is handled), so viewers set nothing up. The installers are built by GitHub Actions ([`.github/workflows/screening-room.yml`](.github/workflows/screening-room.yml)) when a `screening-room-v*` tag is pushed. Until the app is signed with an Apple Developer ID, macOS asks once: System Settings → Privacy & Security → Open Anyway.
 
 **Running the app from source** (developers; macOS Apple Silicon, Windows x64 or Linux):
 

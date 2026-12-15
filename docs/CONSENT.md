@@ -4,6 +4,8 @@ ShadowTV Live Proof and Screening Room read people through a camera. This page s
 
 Neither tool makes a medical claim or a health decision. SmartSpectra's readings are used only to answer two questions: *is a real person live on this stream?* and *which moments of this film moved the room?*
 
+SmartSpectra measures physiological signals from video. Live Proof is our own presence check built on those signals and a random live prompt. Presage has not validated SmartSpectra for liveness or identity verification; Live Proof's pass/fail rules are ours. It confirms that a responsive person is on the broadcast. It does not identify who they are.
+
 ## Live Proof
 
 **Who is measured.** Only the streamer, and only on their own channel. Viewers are never measured. Live Proof never touches a viewer's camera, and it looks at nothing but the broadcast the streamer chose to publish.
@@ -21,7 +23,9 @@ At a random moment in each check, the streamer's studio shows a private prompt (
 
 **What is kept.** For each check: its result (pass, fail, or couldn't tell), the time, the kind of prompt, short plain-language reasons, and three scores between 0 and 1 (face, pulse confidence, prompt response). Kept in one file on the Live Proof server, for **30 days at most** (and no more than the latest 200 checks per channel). The public badge shows only "verified live", when the last check ran, and today's count of checks and passes.
 
-**What is never kept.** No video frame is stored or forwarded. No pulse rate, breathing rate, face image or face landmark is stored. The signals recorded during a check are held in memory for those 45 seconds and dropped as soon as the result is decided. The private prompt exists in memory for its 10-second window only.
+**What goes to Presage.** Live Proof measures breathing and pulse together, and in that mode the SmartSpectra SDK (Node 3.5.0) sends Presage the buffered pulse, breathing and heart-rate-variability numbers from the check, with request metadata, for Presage's AI Insights feature, which Presage runs with Anthropic. Live Proof does not read or keep those insights. Presage's privacy policy covers what it stores and for how long: <https://presagetech.com/legal/privacy-policy>. No video frame or face landmark goes to Presage.
+
+**What is never kept.** No video frame is stored or forwarded. No pulse rate, breathing rate, face image or face landmark is stored on the Live Proof server. The signals recorded during a check are held in memory for those 45 seconds and dropped as soon as the result is decided. The private prompt exists in memory for its 10-second window only.
 
 ## Screening Room
 
@@ -47,7 +51,7 @@ Every 10 seconds the app sends the new seconds to the Screening Room server, wit
 
 ## Third parties
 
-- **Presage SmartSpectra SDK** does the measuring, on the machine where it runs (the Live Proof server, or the viewer's computer). Both tools turn SDK telemetry off (`enableTelemetry: false`). Per Presage's documentation, telemetry never includes raw frames or measured vitals. The SDK does contact Presage to validate the API key. We have asked Presage to confirm in writing whether any frame-derived data leaves the device during a session, and this page will be updated with their answer.
+- **Presage SmartSpectra SDK** does the measuring, on the machine where it runs (the Live Proof server, or the viewer's computer). Presage confirmed in writing (December 2026) that the SDK processes frames there and uploads no raw video or facial landmarks. Both tools turn SDK telemetry off (`enableTelemetry: false`); the SDK still contacts Presage to check the API key, deliver its model and report usage. With breathing and cardio both measured, it also sends buffered vitals for AI Insights (see *What goes to Presage* above): that applies to Live Proof only, because Screening Room measures pulse and expressions, without breathing. Presage's privacy policy: <https://presagetech.com/legal/privacy-policy>.
 - **Cloudflare Stream** delivers the broadcast that Live Proof watches, exactly as it delivers it to any viewer.
 - No analytics, ad or tracking service is used by either tool.
 
@@ -55,7 +59,7 @@ Every 10 seconds the app sends the new seconds to the Screening Room server, wit
 
 - Every call from ShadowTV to Live Proof is signed (HMAC-SHA256 over the method, path, query and body, valid for 5 minutes).
 - Live Proof only watches playback URLs on Cloudflare Stream hosts, so it cannot be pointed at another server.
-- The Screening Room app receives the SmartSpectra key it measures with from the server, only after presenting a valid join code. Anyone holding a screening's link can therefore use that key, so it is always a separate key (`SCREENING_SDK_KEY`) that can be revoked on its own, never the key Live Proof uses; the creator should share links only with invited viewers.
+- The Screening Room app receives the SmartSpectra key it measures with from the server, only after presenting a valid join code. Anyone holding a screening's link can therefore use that key. The server hands out only a key set as `SCREENING_SDK_KEY`, so it can be a separate key revocable on its own; during testing it is the same key Live Proof uses, so links go only to invited testers, and the key is rotated if it is ever misused.
 - Viewer uploads need the screening's join code, are rate-limited per viewer, and are validated and clamped. Anyone holding a screening's link can send readings to it, so a creator should share the link only with the people they invite.
 - Live Proof decodes the broadcast from a local network port; the server's firewall admits no inbound traffic except web and SSH.
 - The desktop app runs in a sandboxed window that may use the camera and nothing else.

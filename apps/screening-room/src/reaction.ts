@@ -1,6 +1,6 @@
 // Turns what SmartSpectra reports on this computer into one anonymous sample per second of the film.
 // Pulse becomes a CHANGE against this viewer's own first minute (never the rate itself); attention is whether one
-// face was steadily in view; the smile score is rounded. This is all that ever leaves the computer.
+// face was steadily in view; the smile score is rounded. These are the only readings this app sends; the SDK itself contacts Presage only for its key, model and usage reporting.
 
 export interface Sample { s: number; dp: number | null; a: 0 | 1; h: number | null }
 export interface Guidance { tone: 'ok' | 'fix' | 'wait'; text: string }

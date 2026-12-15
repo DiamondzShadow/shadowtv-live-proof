@@ -19,7 +19,7 @@ interface Metrics {
 
 const HAPPY = 5; // presage.smartspectra.ExpressionType.HAPPY
 
-/** Only what Live Proof needs: no landmarks, no HRV, no blood-pressure trace. */
+/** Only what Live Proof needs. With breathing and pulse both on, the SDK sends buffered vitals (incl. HRV) to Presage for AI Insights; see docs/CONSENT.md. */
 export const REQUESTED = [MetricType.CHEST_BREATHING, MetricType.PULSE_RATE, MetricType.EXPRESSIONS];
 
 export class Recorder {

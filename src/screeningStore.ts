@@ -1,7 +1,8 @@
 // Screenings and their per-second running totals. No per-viewer rows are ever written to disk: a viewer is a random
-// token their app makes up for one screening, kept only as a salted hash so distinct viewers can be counted.
+// token their app makes up for one screening, kept only as a salted hash so distinct viewers can be counted. Each
+// viewer's coarse network is kept only as a keyed hash; each network holds one viewer per screening.
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { add, cameraIssues, clean, curve, emptyTotals, moments, publish, videoAttention, MIN_VIEWERS, type Totals } from './screening.ts';
@@ -19,7 +20,20 @@ export interface Screening {
   viewers: string[];
   /** per salted viewer hash: how many seconds of pulse readings they gave so far (a count only, no values) */
   contrib?: Record<string, number>;
+  /** per salted viewer hash: the network tags it is pinned to, at most one per address family. A tag is a keyed hash
+   *  (HMAC with a key that is not in this file) of the coarse network: IPv4 /24 or IPv6 /48. */
+  nets?: Record<string, { v4?: string; v6?: string }>;
+  /** network tag → the one viewer hash it belongs to. Each network holds one viewer per screening, so every count of
+   *  viewers (the unlock and the per-second minimum alike) is also a count of different networks. */
+  netOwner?: Record<string, string>;
   totals: Totals;
+}
+
+export type ViewerNet = { prefix: string; family: 'v4' | 'v6' };
+
+/** The number results unlock on: qualifying viewers, each on networks no other viewer of the screening holds. */
+export function distinctViewers(s: Screening): number {
+  return s.viewers.length;
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -36,7 +50,7 @@ export class ScreeningStore {
   private lastPost = new Map<string, number>();
   private dirty = false;
 
-  constructor(private file: string, private now: () => number = Date.now) {
+  constructor(private file: string, private now: () => number = Date.now, private netKey = 'screening-net-test-key') {
     if (existsSync(file)) this.data = JSON.parse(readFileSync(file, 'utf8'));
     setInterval(() => this.flush(), 5000).unref();
   }
@@ -69,20 +83,27 @@ export class ScreeningStore {
   }
 
   /** Adds one viewer's samples. Returns how many were counted, or an error the app can show. */
-  react(id: string, code: string, viewer: string, samples: unknown[]): { counted: number } | { error: string } {
+  react(id: string, code: string, viewer: string, samples: unknown[], net: ViewerNet | null): { counted: number } | { error: string } {
     const s = this.join(id, code);
     if (!s) return { error: 'not found' };
     if (typeof viewer !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(viewer)) return { error: 'bad viewer' };
     if (!Array.isArray(samples) || samples.length > MAX_SAMPLES_PER_POST) return { error: 'bad samples' };
     const vh = sha(s.salt + viewer);
+    if (!net) return { error: 'no network' };
+    // One viewer per network per screening, and a viewer stays on its network: one person can't post as several
+    // viewers from home, or join once through another network and then post from home.
+    const tag = createHmac('sha256', this.netKey).update(`${s.salt}:${net.prefix}`).digest('hex').slice(0, 16);
+    const owner = s.netOwner?.[tag];
+    if (owner && owner !== vh) return { error: 'network taken' };
+    const mine = s.nets?.[vh];
+    if (mine?.[net.family] && mine[net.family] !== tag) return { error: 'network changed' };
     const key = `${id}:${vh}`;
     const last = this.lastPost.get(key) ?? 0;
     if (this.now() - last < MIN_POST_GAP_MS) return { error: 'slow down' };
     const contrib = (s.contrib ??= {});
-    if (!(vh in contrib)) {
-      if (Object.keys(contrib).length >= MAX_VIEWERS) return { error: 'screening full' };
-      contrib[vh] = 0;
-    }
+    // A viewer takes a slot only once it sends real readings (below), so empty posts can't fill the screening.
+    if (!(vh in contrib) && Object.keys(contrib).length >= MAX_VIEWERS) return { error: 'screening full' };
+
     this.lastPost.set(key, this.now());
     const seen = this.sent.get(key) ?? new Set<number>();
     this.sent.set(key, seen);
@@ -92,10 +113,16 @@ export class ScreeningStore {
       if (!x || seen.has(x.s)) continue;
       seen.add(x.s);
       add(s.totals, x);
-      if (x.dp != null) contrib[vh]++;
+      if (x.dp != null) contrib[vh] = (contrib[vh] ?? 0) + 1;
       counted++;
     }
-    if (contrib[vh] >= QUALIFY_SECONDS && !s.viewers.includes(vh)) s.viewers.push(vh);
+    if (counted) contrib[vh] ??= 0;
+    // The network is claimed only once this viewer gave real readings, so an empty post can't hold a network hostage.
+    if (counted && !mine?.[net.family]) {
+      ((s.nets ??= {})[vh] ??= {})[net.family] = tag;
+      (s.netOwner ??= {})[tag] = vh;
+    }
+    if ((contrib[vh] ?? 0) >= QUALIFY_SECONDS && !s.viewers.includes(vh)) s.viewers.push(vh);
     if (counted) this.dirty = true;
     return { counted };
   }
@@ -115,7 +142,7 @@ export class ScreeningStore {
     return Object.values(this.data)
       .filter((s) => s.channel === channel)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((s) => ({ id: s.id, title: s.title, createdAt: s.createdAt, runtimeSec: s.runtimeSec, viewers: s.viewers.length }));
+      .map((s) => ({ id: s.id, title: s.title, createdAt: s.createdAt, runtimeSec: s.runtimeSec, viewers: distinctViewers(s) }));
   }
 
   /**
@@ -124,8 +151,8 @@ export class ScreeningStore {
    */
   channelAttention(channel: string) {
     const videos = Object.values(this.data).filter((s) => s.channel === channel).map((s) => {
-      const base = { id: s.id, title: s.title, createdAt: s.createdAt, runtimeSec: s.runtimeSec, viewers: s.viewers.length, minViewers: MIN_VIEWERS };
-      if (s.viewers.length < MIN_VIEWERS) return { ...base, locked: true as const };
+      const base = { id: s.id, title: s.title, createdAt: s.createdAt, runtimeSec: s.runtimeSec, viewers: distinctViewers(s), minViewers: MIN_VIEWERS };
+      if (distinctViewers(s) < MIN_VIEWERS) return { ...base, locked: true as const };
       const m = moments(s.totals, s.runtimeSec);
       return { ...base, locked: false as const, ...videoAttention(s.totals, s.runtimeSec), best: m.filter((x) => x.kind === 'landed').reduce<(typeof m)[number] | null>((b, x) => (b == null || (x.pulse ?? -Infinity) > (b.pulse ?? -Infinity) ? x : b), null), drift: m.filter((x) => x.kind === 'drifted') };
     });
@@ -152,8 +179,8 @@ export class ScreeningStore {
   results(id: string, channel: string) {
     const s = this.data[id];
     if (!s || s.channel !== channel) return null;
-    const base = { id: s.id, title: s.title, runtimeSec: s.runtimeSec, createdAt: s.createdAt, viewers: s.viewers.length, minViewers: MIN_VIEWERS };
-    if (s.viewers.length < MIN_VIEWERS) return { ...base, locked: true as const };
+    const base = { id: s.id, title: s.title, runtimeSec: s.runtimeSec, createdAt: s.createdAt, viewers: distinctViewers(s), minViewers: MIN_VIEWERS };
+    if (distinctViewers(s) < MIN_VIEWERS) return { ...base, locked: true as const };
     return { ...base, locked: false as const, curve: curve(s.totals, s.runtimeSec, 60).map(publish), moments: moments(s.totals, s.runtimeSec), cameraIssues: cameraIssues(s.totals) };
   }
 }

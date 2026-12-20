@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 // Live Proof service. Env:
 //   SMARTSPECTRA_API_KEY  Presage SmartSpectra developer key
 //   LIVE_PROOF_SECRET     shared with the ShadowTV server, for signed calls
@@ -22,7 +23,9 @@ const whepHosts = (process.env.WHEP_HOSTS ?? 'cloudflarestream.com').split(',').
 
 const store = new Store(process.env.LIVE_PROOF_DATA ?? 'data/live-proof.json');
 const scheduler = new Scheduler(store, (_slug, whepUrl, onPrompt) => runCheck({ apiKey, source: () => liveSource(whepUrl), rng: Math.random, onPrompt }));
-const screenings = new ScreeningStore(process.env.SCREENING_DATA ?? 'data/screenings.json');
+// The key for viewers' network tags is derived from the service secret, so it is never in the screenings file and
+// a copy of that file alone can't be matched against network prefixes.
+const screenings = new ScreeningStore(process.env.SCREENING_DATA ?? 'data/screenings.json', Date.now, createHmac('sha256', secret).update('screening-net').digest('hex'));
 // The key the Screening Room app uses on viewers' computers. It is handed to anyone holding a screening's link, so it is
 // only ever SCREENING_SDK_KEY, set on purpose (ideally a separate key, revocable on its own); never a silent fallback. Without one, viewers can watch but not share.
 const screeningSdkKey = process.env.SCREENING_SDK_KEY || undefined;

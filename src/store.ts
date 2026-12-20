@@ -50,6 +50,9 @@ export class Store {
   }
 
   setLive(slug: string, whepUrl: string | null) {
+    // A channel that hasn't turned Live Proof on never has its playback kept (opt-in). ShadowTV sends it again when
+    // the creator turns Live Proof on mid-show.
+    if (whepUrl && !this.data[slug]?.enabled) return;
     const c = this.ch(slug);
     if (whepUrl) c.live = { whepUrl, since: new Date(this.now()).toISOString() };
     else { delete c.live; this.prompts.delete(slug); }
@@ -57,8 +60,9 @@ export class Store {
   }
 
   setEnabled(slug: string, on: boolean) {
-    this.ch(slug).enabled = on;
-    if (!on) this.prompts.delete(slug);
+    const c = this.ch(slug);
+    c.enabled = on;
+    if (!on) { delete c.live; this.prompts.delete(slug); }
     this.save();
   }
 

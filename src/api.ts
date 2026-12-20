@@ -17,6 +17,7 @@
 // ShadowTV signs each call with a shared secret: x-lp-ts (epoch ms) and
 // x-lp-sig = hex HMAC-SHA256(secret, `${ts}\n${method}\n${path+query}\n${sha256hex(body)}`), valid for 5 minutes.
 
+import { clientIp, viewerNet } from './screeningNet.ts';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Store } from './store.ts';
@@ -81,6 +82,9 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; sc
   const now = opts.now ?? Date.now;
   return createServer(async (req, res) => {
     try {
+      // URL parsing turns \ into /, which would let a request reach a route through a path the web proxy's rules don't
+      // match (and so skip the headers it sets there). No real client sends one.
+      if ((req.url ?? '').includes('\\')) return send(res, 400, { error: 'bad path' });
       const url = new URL(req.url ?? '/', 'http://x');
       const path = url.pathname;
       const method = req.method ?? 'GET';
@@ -111,8 +115,9 @@ export function makeServer(opts: { store: Store; screenings?: ScreeningStore; sc
         }
         if (method === 'POST' && join[2]) {
           const j = JSON.parse(await readBody(req, 64_000)) as { code?: string; viewer?: string; samples?: unknown[] };
-          const r = opts.screenings.react(join[1], j.code ?? '', j.viewer ?? '', j.samples ?? []);
-          return 'error' in r ? send(res, r.error === 'not found' ? 404 : r.error === 'slow down' ? 429 : 400, r, true) : send(res, 200, r, true);
+          const ip = clientIp(req.headers, req.socket.remoteAddress);
+          const r = opts.screenings.react(join[1], j.code ?? '', j.viewer ?? '', j.samples ?? [], viewerNet(ip));
+          return 'error' in r ? send(res, r.error === 'not found' ? 404 : r.error === 'slow down' ? 429 : r.error.startsWith('network') ? 409 : 400, r, true) : send(res, 200, r, true);
         }
       }
 

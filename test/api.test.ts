@@ -60,11 +60,13 @@ test('API: going live, refusing foreign hosts, ending', async () => {
     assert.equal((await call('POST', '/v1/live', JSON.stringify({ channel: 'kai', whepUrl: 'https://attacker.example/play' }))).status, 400);
     const on = await call('POST', '/v1/live', JSON.stringify({ channel: 'kai', whepUrl: WHEP }));
     assert.equal(on.status, 200);
-    assert.equal(on.json.live, true);
+    assert.equal(on.json.live, false, 'not turned on: the playback address is not even kept');
     assert.deepEqual(store.liveChannels(), [], 'live but not turned on: never checked');
     assert.equal((await call('POST', '/v1/enable', JSON.stringify({ channel: 'kai', on: 'yes' }))).status, 400);
     const en = await call('POST', '/v1/enable', JSON.stringify({ channel: 'kai', on: true }));
     assert.equal(en.json.enabled, true);
+    // ShadowTV sends the playback again when the creator turns it on mid-show.
+    assert.equal((await call('POST', '/v1/live', JSON.stringify({ channel: 'kai', whepUrl: WHEP }))).json.live, true);
     assert.deepEqual(store.liveChannels(), [{ slug: 'kai', whepUrl: WHEP }]);
     const st = await call('GET', '/v1/studio/kai');
     assert.equal(st.json.status.enabled, true);
@@ -81,9 +83,16 @@ test('badge: a recent pass while live verifies; a later fail removes it; inconcl
   const store = new Store(join(mkdtempSync(join(tmpdir(), 'lp-')), 's.json'), () => t);
   const rec = (result: 'pass' | 'fail' | 'inconclusive') => ({ id: String(t), kind: 'smile' as const, at: new Date(t).toISOString(), result, reasons: [], scores: { face: 1, pulse: 1, response: 1 } });
   store.setLive('kai', WHEP);
-  store.addCheck('kai', rec('pass'));
-  assert.equal(store.status('kai').verified, false, 'not while turned off');
+  assert.equal(store.status('kai').live, false, 'not turned on: playback not kept');
   store.setEnabled('kai', true);
+  store.setLive('kai', WHEP);
+  store.addCheck('kai', rec('pass'));
+  assert.equal(store.status('kai').verified, true);
+  store.setEnabled('kai', false);
+  assert.equal(store.status('kai').verified, false, 'not while turned off');
+  assert.equal(store.status('kai').live, false, 'turning it off drops the playback');
+  store.setEnabled('kai', true);
+  store.setLive('kai', WHEP);
   assert.equal(store.status('kai').verified, true);
   t += 60_000; store.addCheck('kai', rec('inconclusive'));
   assert.equal(store.status('kai').verified, true, 'inconclusive keeps the badge');

@@ -46,6 +46,9 @@ export const QUALIFY_SECONDS = 60;
 /** One viewer's like counts at most once per this many seconds of the film; a share once per SHARE_GAP_SEC. */
 export const LIKE_GAP_SEC = 5;
 export const SHARE_GAP_SEC = 30;
+/** Per viewer per minute of film, matching where engagement() is full (3 likes, 1 share per viewer). */
+export const LIKES_PER_MIN = 3;
+export const SHARES_PER_MIN = 1;
 
 export class ScreeningStore {
   private data: Record<string, Screening> = {};
@@ -53,7 +56,7 @@ export class ScreeningStore {
   private sent = new Map<string, Set<number>>();
   // In memory only: the seconds of the film this viewer's likes and shares were counted at, so one viewer gives at most
   // one like per LIKE_GAP_SEC and one share per SHARE_GAP_SEC of the film, whatever their app sends.
-  private taps = new Map<string, { lk: number[]; sh: number[] }>();
+  private taps = new Map<string, { lk: number[]; sh: number[]; perMin: Map<number, { lk: number; sh: number }> }>();
   private lastPost = new Map<string, number>();
   private dirty = false;
 
@@ -119,10 +122,16 @@ export class ScreeningStore {
       const x = clean(raw, s.runtimeSec);
       if (!x || seen.has(x.s)) continue;
       seen.add(x.s);
-      const tp = this.taps.get(key) ?? { lk: [], sh: [] };
+      const tp = this.taps.get(key) ?? { lk: [] as number[], sh: [] as number[], perMin: new Map<number, { lk: number; sh: number }>() };
       this.taps.set(key, tp);
-      if (x.lk) { if (tp.lk.some((t) => Math.abs(t - x.s) < LIKE_GAP_SEC)) delete x.lk; else tp.lk.push(x.s); }
-      if (x.sh) { if (tp.sh.some((t) => Math.abs(t - x.s) < SHARE_GAP_SEC)) delete x.sh; else tp.sh.push(x.s); }
+      if (x.lk || x.sh) {
+        // per viewer: one like per LIKE_GAP_SEC and at most LIKES_PER_MIN in a minute of film; shares likewise
+        const m = Math.floor(x.s / 60);
+        const pm = tp.perMin.get(m) ?? { lk: 0, sh: 0 };
+        tp.perMin.set(m, pm);
+        if (x.lk) { if (pm.lk >= LIKES_PER_MIN || tp.lk.some((t) => Math.abs(t - x.s) < LIKE_GAP_SEC)) delete x.lk; else { tp.lk.push(x.s); pm.lk++; } }
+        if (x.sh) { if (pm.sh >= SHARES_PER_MIN || tp.sh.some((t) => Math.abs(t - x.s) < SHARE_GAP_SEC)) delete x.sh; else { tp.sh.push(x.s); pm.sh++; } }
+      }
       add(s.totals, x);
       if (x.dp != null) contrib[vh] = (contrib[vh] ?? 0) + 1;
       counted++;

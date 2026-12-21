@@ -136,8 +136,22 @@ test('the server counts one like per viewer per 5 s of film, one share per 30 s,
   const r = st.react(id, code, 'v'.repeat(20), samples, { prefix: '10.0.0', family: 'v4' });
   assert.ok('counted' in r && r.counted === 60);
   const tot = (st as unknown as { data: Record<string, { totals: { lk?: number[]; sh?: number[] } }> }).data[id].totals;
-  assert.equal((tot.lk ?? []).reduce((a, b) => a + (b ?? 0), 0), 12, 'one like per 5 s');
-  assert.equal((tot.sh ?? []).reduce((a, b) => a + (b ?? 0), 0), 2, 'one share per 30 s');
+  assert.equal((tot.lk ?? []).reduce((a, b) => a + (b ?? 0), 0), 3, 'at most 3 likes a minute, 5 s apart');
+  assert.equal((tot.sh ?? []).reduce((a, b) => a + (b ?? 0), 0), 1, 'at most 1 share a minute');
+  // a later post, out of order, can't slip a like in next to a counted one or past the minute's cap
+  t += 5000;
+  const r2 = st.react(id, code, 'v'.repeat(20), [{ s: 61, a: 1, lk: 1 }, { s: 63, a: 1, lk: 1 }, { s: 120, a: 1, lk: 1 }], { prefix: '10.0.0', family: 'v4' });
+  assert.ok('counted' in r2 && r2.counted === 3);
+  assert.equal((tot.lk ?? []).reduce((a, b) => a + (b ?? 0), 0), 5, 's=61 and s=120 count; s=63 is within 5 s of 61');
+});
+
+test('one liker in a room of 3 adds only their own share of the likes score', () => {
+  const t = emptyTotals();
+  // what the server lets through for one viewer liking all minute: 3 likes
+  for (let v = 0; v < 3; v++) for (let s = 0; s < 60; s++) add(t, clean({ s, a: 1, dp: 0, lk: v === 0 && (s === 0 || s === 5 || s === 10) ? 1 : 0 }, 60)!);
+  const base = engagement({ attention: 1, pulse: 0, breath: null, held: null, happy: null, likesPerViewer: 0, sharesPerViewer: 0 });
+  const e = curve(t, 60, 60)[0].engagement!;
+  assert.ok(e - base! <= 4, `one liker added ${e - base!} points`);
 });
 
 test('one viewer alone cannot make a liked moment; most of the room can', () => {

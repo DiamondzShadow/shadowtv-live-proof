@@ -43,10 +43,17 @@ const MAX_VIEWERS = 500;
 /** A viewer counts toward the 3-viewer minimum only after a full minute of real pulse readings. */
 export const QUALIFY_SECONDS = 60;
 
+/** One viewer's like counts at most once per this many seconds of the film; a share once per SHARE_GAP_SEC. */
+export const LIKE_GAP_SEC = 5;
+export const SHARE_GAP_SEC = 30;
+
 export class ScreeningStore {
   private data: Record<string, Screening> = {};
   // In memory only: which seconds each viewer already sent (so replays don't double count) and when they last posted.
   private sent = new Map<string, Set<number>>();
+  // In memory only: the seconds of the film this viewer's likes and shares were counted at, so one viewer gives at most
+  // one like per LIKE_GAP_SEC and one share per SHARE_GAP_SEC of the film, whatever their app sends.
+  private taps = new Map<string, { lk: number[]; sh: number[] }>();
   private lastPost = new Map<string, number>();
   private dirty = false;
 
@@ -112,6 +119,10 @@ export class ScreeningStore {
       const x = clean(raw, s.runtimeSec);
       if (!x || seen.has(x.s)) continue;
       seen.add(x.s);
+      const tp = this.taps.get(key) ?? { lk: [], sh: [] };
+      this.taps.set(key, tp);
+      if (x.lk) { if (tp.lk.some((t) => Math.abs(t - x.s) < LIKE_GAP_SEC)) delete x.lk; else tp.lk.push(x.s); }
+      if (x.sh) { if (tp.sh.some((t) => Math.abs(t - x.s) < SHARE_GAP_SEC)) delete x.sh; else tp.sh.push(x.s); }
       add(s.totals, x);
       if (x.dp != null) contrib[vh] = (contrib[vh] ?? 0) + 1;
       counted++;
@@ -132,7 +143,7 @@ export class ScreeningStore {
     const s = this.data[id];
     if (!s || s.channel !== channel) return false;
     delete this.data[id];
-    for (const k of [...this.sent.keys()]) if (k.startsWith(`${id}:`)) { this.sent.delete(k); this.lastPost.delete(k); }
+    for (const k of [...this.sent.keys()]) if (k.startsWith(`${id}:`)) { this.sent.delete(k); this.lastPost.delete(k); this.taps.delete(k); }
     this.dirty = true;
     this.flush();
     return true;

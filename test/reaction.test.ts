@@ -114,3 +114,10 @@ test('a watch’s heart rate takes over the pulse change and is marked', () => {
   const s = m.sample(1, 62_000);
   assert.equal(s.dp, 10); assert.equal(s.w, 1);
 });
+
+test('likes faster than one per 5 s are refused by the app', () => {
+  const m = new ReactionMeter();
+  assert.equal(m.like(0), true);
+  assert.equal(m.like(4_000), false);
+  assert.equal(m.like(5_000), true);
+});

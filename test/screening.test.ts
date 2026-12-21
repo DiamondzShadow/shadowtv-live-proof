@@ -123,3 +123,39 @@ test('the room holding its breath and a burst of likes become moments; likes nee
   assert.equal(va.likes, 4);
   assert.ok((va.engagement ?? 0) >= 35);
 });
+
+test('the server counts one like per viewer per 5 s of film, one share per 30 s, whatever the app sends', async () => {
+  const { ScreeningStore } = await import('../src/screeningStore.ts');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  let t = 1_000_000;
+  const st = new ScreeningStore(join(mkdtempSync(join(tmpdir(), 'lk-')), 'sc.json'), () => t, 'k'.repeat(32));
+  const { id, code } = st.create('chan', 'Cut', 'https://example.com/v.mp4', 600);
+  const samples = Array.from({ length: 60 }, (_, s) => ({ s, a: 1, dp: 0, lk: 1, sh: 1 }));
+  const r = st.react(id, code, 'v'.repeat(20), samples, { prefix: '10.0.0', family: 'v4' });
+  assert.ok('counted' in r && r.counted === 60);
+  const tot = (st as unknown as { data: Record<string, { totals: { lk?: number[]; sh?: number[] } }> }).data[id].totals;
+  assert.equal((tot.lk ?? []).reduce((a, b) => a + (b ?? 0), 0), 12, 'one like per 5 s');
+  assert.equal((tot.sh ?? []).reduce((a, b) => a + (b ?? 0), 0), 2, 'one share per 30 s');
+});
+
+test('one viewer alone cannot make a liked moment; most of the room can', () => {
+  const room = (likers: number, viewers: number) => {
+    const t = emptyTotals();
+    for (let v = 0; v < viewers; v++) for (let s = 0; s < 300; s++) add(t, clean({ s, a: 1, lk: v < likers && (s === 98 || s === 103 || s === 108) ? 1 : 0 }, 300)!);
+    return moments(t, 300).some((m) => m.kind === 'liked');
+  };
+  assert.equal(room(1, 4), false);
+  assert.equal(room(1, 6), false);
+  assert.equal(room(3, 4), true);
+});
+
+test('watch share counts only seconds with 3+ pulse readings', async () => {
+  const { watchPulseShare } = await import('../src/screening.ts');
+  const t = emptyTotals();
+  for (let s = 0; s < 10; s++) add(t, clean({ s, a: 1, dp: 1, w: 1 }, 100)!); // one watch viewer alone
+  assert.equal(watchPulseShare(t), 0);
+  for (let v = 0; v < 2; v++) for (let s = 0; s < 10; s++) add(t, clean({ s, a: 1, dp: 1 }, 100)!);
+  assert.equal(watchPulseShare(t), 0.3);
+});

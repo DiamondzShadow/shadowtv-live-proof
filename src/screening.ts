@@ -32,8 +32,6 @@ export interface Totals {
   mvSum?: number[]; mvN?: number[];
   /** likes and share taps per second (counts) */
   lk?: number[]; sh?: number[];
-  /** seconds of pulse that came from watches (room count only) */
-  watchSec?: number;
   /** per second: how many of that second's pulse readings came from watches */
   wN?: number[];
   /** seconds of the whole room per readiness reason (no per-second or per-viewer split) */
@@ -192,9 +190,9 @@ export function moments(t: Totals, runtimeSec: number, opts = { smoothSec: 15, g
     return n ? sum / n : null;
   });
   const held = pick(heldRoll, (x, y) => x > y, (v) => v >= 0.4).slice(0, 2);
-  // the most liked seconds (likes only count where 3+ were watching), 3 or more likes within 10 seconds
-  // the most liked seconds: at least 3 likes, and from at least half the room (one viewer can like once per 5 s)
-  const likeRoll = per.map((_, i) => { let sum = 0; for (let j = Math.max(0, i - 5); j <= Math.min(per.length - 1, i + 5); j++) sum += per[j].likes ?? 0; return sum; });
+  // the most liked seconds: at least 3 likes within 5 seconds, from at least half the room. The server counts one like
+  // per viewer per 5 seconds, so a 5-second window holds at most one like from each viewer.
+  const likeRoll = per.map((_, i) => { let sum = 0; for (let j = Math.max(0, i - 2); j <= Math.min(per.length - 1, i + 2); j++) sum += per[j].likes ?? 0; return sum; });
   const liked = pick(likeRoll.map((v, i) => (v >= Math.max(3, Math.ceil(0.5 * (t.aN[i] ?? 0))) ? v : null)), (x, y) => x > y, () => true).slice(0, 2);
   const drifted = pick(a, (x, y) => x < y, (v) => v <= meanA - 0.15); // eyes on screen 15 points under the film's own average
   return [

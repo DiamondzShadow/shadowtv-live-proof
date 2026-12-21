@@ -91,7 +91,7 @@ function createWindow() {
     // only a device from the list just shown; anything else cancels
     cb(typeof id === 'string' && listed.has(id) ? id : '');
   });
-  win.on('closed', () => { if (pickWatch) { const cb = pickWatch; pickWatch = null; cb(''); } });
+  win.on('close', () => { if (pickWatch) { const cb = pickWatch; pickWatch = null; try { cb(''); } catch {} } });
   win.loadFile(join(__dirname, 'index.html'));
 }
 

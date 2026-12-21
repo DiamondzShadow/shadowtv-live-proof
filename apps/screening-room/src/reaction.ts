@@ -51,8 +51,8 @@ const FRESH_MS = 5_000;
 const BREATH_STABLE = 45; // breathing-rate confidence SmartSpectra treats as stable
 const HOLD_WINDOW_MS = 5_000; // a breath held this long (trace nearly flat) counts as holding it
 const HOLD_RATIO = 0.3; // flat = under 30% of this viewer's own usual breathing swing
-const MOVE_FULL = 0.25;
-const LIKE_GAP_MS = 5_000; // face moving a quarter of its own width in a second = 1.0 movement
+const MOVE_FULL = 0.25; // face moving a quarter of its own width in a second = 1.0 movement
+const LIKE_GAP_MS = 5_000; // one like per 5 s (the server enforces the same on the film's seconds)
 
 /** Median of a list (empty → null). */
 function median(xs: number[]): number | null {
@@ -187,7 +187,7 @@ export class ReactionMeter {
   }
 
   /** The viewer pressed Like / "I'd share this": goes with the current second, then resets. */
-  like(now = Date.now()) {
+  like(now = performance.now()) {
     // at most one like per 5 seconds from one viewer, so a single person can't make "the room liked this"
     if (now - this.lastLike < LIKE_GAP_MS) return false;
     this.lastLike = now;

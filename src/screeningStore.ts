@@ -55,7 +55,8 @@ export class ScreeningStore {
   // In memory only: which seconds each viewer already sent (so replays don't double count) and when they last posted.
   private sent = new Map<string, Set<number>>();
   // In memory only: the seconds of the film this viewer's likes and shares were counted at, so one viewer gives at most
-  // one like per LIKE_GAP_SEC and one share per SHARE_GAP_SEC of the film, whatever their app sends.
+  // one like per LIKE_GAP_SEC and one share per SHARE_GAP_SEC of the film, and at most LIKES_PER_MIN / SHARES_PER_MIN
+  // in any one minute of it, whatever their app sends.
   private taps = new Map<string, { lk: number[]; sh: number[]; perMin: Map<number, { lk: number; sh: number }> }>();
   private lastPost = new Map<string, number>();
   private dirty = false;

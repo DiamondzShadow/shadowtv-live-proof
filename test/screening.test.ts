@@ -124,7 +124,7 @@ test('the room holding its breath and a burst of likes become moments; likes nee
   assert.ok((va.engagement ?? 0) >= 35);
 });
 
-test('the server counts one like per viewer per 5 s of film, one share per 30 s, whatever the app sends', async () => {
+test('the server caps each viewer: likes 5 s apart and 3 a minute, shares 30 s apart and 1 a minute, whatever the app sends', async () => {
   const { ScreeningStore } = await import('../src/screeningStore.ts');
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -143,6 +143,11 @@ test('the server counts one like per viewer per 5 s of film, one share per 30 s,
   const r2 = st.react(id, code, 'v'.repeat(20), [{ s: 61, a: 1, lk: 1 }, { s: 63, a: 1, lk: 1 }, { s: 120, a: 1, lk: 1 }], { prefix: '10.0.0', family: 'v4' });
   assert.ok('counted' in r2 && r2.counted === 3);
   assert.equal((tot.lk ?? []).reduce((a, b) => a + (b ?? 0), 0), 5, 's=61 and s=120 count; s=63 is within 5 s of 61');
+  t += 5000;
+  st.react(id, code, 'v'.repeat(20), [{ s: 30, a: 1, lk: 1 }], { prefix: '10.0.0', family: 'v4' }); // minute 0 is full (already-seen second, too)
+  t += 5000;
+  st.react(id, code, 'v'.repeat(20), [{ s: 200, a: 1, lk: 1 }], { prefix: '10.0.0', family: 'v4' });
+  assert.equal((tot.lk ?? []).reduce((a, b) => a + (b ?? 0), 0), 6);
 });
 
 test('one liker in a room of 3 adds only their own share of the likes score', () => {

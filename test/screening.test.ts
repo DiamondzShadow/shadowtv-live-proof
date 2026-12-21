@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { add, clean, curve, emptyTotals, moments, publish, videoAttention } from '../src/screening.ts';
+import { add, clean, curve, emptyTotals, engagement, moments, publish, videoAttention } from '../src/screening.ts';
 
 const RUNTIME = 42 * 60;
 
@@ -60,7 +60,7 @@ test('a second with fewer than 3 contributors is never published', () => {
   assert.equal(c[0].pulse, null, 'minute 1 had only 2 people');
   assert.equal(c[0].attention, null);
   assert.ok(c[1].pulse != null, 'minute 2 had 3');
-  assert.deepEqual(publish({ s: 0, pulse: 11.4, attention: 0.83, happy: 0.42 }), { s: 0, pulse: 11, attention: 0.85, happy: 0.4 });
+  assert.deepEqual(publish({ s: 0, pulse: 11.4, attention: 0.83, happy: 0.42 }), { s: 0, pulse: 11, attention: 0.85, happy: 0.4, breath: null, held: null, movement: null, likes: 0, shares: 0, engagement: null });
 });
 
 test('camera tips are kept only as room-level counts', () => {
@@ -86,5 +86,40 @@ test('video attention: retention by minute, eyes on, pulse lift, where it loses 
   // under 3 viewers: nothing
   const few = emptyTotals();
   for (let v = 0; v < 2; v++) for (let s = 0; s < 120; s++) add(few, { s, dp: 4, a: 1, h: null });
-  assert.deepEqual(videoAttention(few, 120), { retention: null, eyesOn: null, pulseLift: null, losesAt: null });
+  assert.deepEqual(videoAttention(few, 120), { retention: null, eyesOn: null, pulseLift: null, losesAt: null, engagement: null, likes: 0, shares: 0 });
+});
+
+test('new signals: breathing, held breath, movement, likes, shares and watch pulse are cleaned and clamped', () => {
+  assert.deepEqual(clean({ s: 2, a: 1, dp: 3, h: 0.2, db: 99, bh: 1, mv: 0.44, lk: 9, sh: 4, w: 1 }, RUNTIME), { s: 2, dp: 3, a: 1, h: 0.2, db: 60, bh: 1, mv: 0.4, lk: 1, sh: 1, w: 1 });
+  assert.deepEqual(clean({ s: 2, a: 0, dp: null, h: null, db: 'x', bh: 7, mv: -3, lk: -2, sh: 'y', w: 5 }, RUNTIME), { s: 2, dp: null, a: 0, h: null, mv: 0 });
+});
+
+test('engagement weighs eyes on, pulse, breathing, held breath, smiles, likes and shares', () => {
+  assert.equal(engagement({ attention: null, pulse: 10, breath: 20, held: 1, happy: 1, likesPerViewer: 1, sharesPerViewer: 1 }), null, 'no one watching, no score');
+  assert.equal(engagement({ attention: 1, pulse: 10, breath: -20, held: 1, happy: 1, likesPerViewer: 2, sharesPerViewer: 3 }), 100);
+  assert.equal(engagement({ attention: 0.5, pulse: null, breath: null, held: null, happy: null, likesPerViewer: 0, sharesPerViewer: 0 }), 18);
+  assert.equal(engagement({ attention: 1, pulse: -5, breath: 0, held: 0, happy: 0, likesPerViewer: 0, sharesPerViewer: 0 }), 35, 'a falling pulse adds nothing');
+});
+
+test('the room holding its breath and a burst of likes become moments; likes need 3 watching', () => {
+  const t = emptyTotals();
+  for (let v = 0; v < 4; v++) {
+    for (let s = 0; s < 600; s++) {
+      add(t, clean({ s, a: 1, dp: 0, h: 0, db: 0, bh: s >= 300 && s < 306 ? 1 : 0, mv: 0.1, lk: s === 100 ? 1 : 0, sh: s === 100 && v === 0 ? 1 : 0 }, 600)!);
+    }
+  }
+  const m = moments(t, 600);
+  assert.ok(m.some((x) => x.kind === 'held' && Math.abs(x.s - 302) <= 4), 'held breath near 5:00');
+  assert.ok(m.some((x) => x.kind === 'liked' && Math.abs(x.s - 100) <= 5), 'likes near 1:40');
+  const c = curve(t, 600, 60);
+  assert.equal(c[1].likes, 4);
+  assert.equal(c[1].shares, 1);
+  assert.ok((c[5].held ?? 0) > 0);
+  // the same likes from only 2 viewers are not counted
+  const few = emptyTotals();
+  for (let v = 0; v < 2; v++) for (let s = 0; s < 120; s++) add(few, clean({ s, a: 1, lk: s === 30 ? 3 : 0 }, 120)!);
+  assert.equal(curve(few, 120, 60)[0].likes, 0);
+  const va = videoAttention(t, 600);
+  assert.equal(va.likes, 4);
+  assert.ok((va.engagement ?? 0) >= 35);
 });

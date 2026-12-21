@@ -4,7 +4,13 @@ import { decodeMetrics } from '@smartspectra/node-sdk/messages';
 import { ReactionMeter, parseJoinLink, viewerToken, type Sample } from './reaction';
 
 declare global {
-  interface Window { screeningRoom: { config(): Promise<{ apiKey: string; startLink: string }> } }
+  interface Window {
+    screeningRoom: {
+      config(): Promise<{ apiKey: string; startLink: string }>;
+      onWatchList(cb: (devices: { id: string; name: string }[]) => void): void;
+      pickWatch(id: string): void;
+    };
+  }
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -13,10 +19,20 @@ const show = (screen: 'join' | 'consent' | 'watch' | 'done') => {
 };
 const HAPPY = 5; // ExpressionType.HAPPY
 
+type Num = number | { toNumber(): number } | null | undefined;
 type Metrics = {
   cardio?: { pulseRate?: { value?: number | null; confidence?: number | null }[] | null } | null;
-  face?: { expression?: { scores?: { type?: number | null; confidence?: number | null }[] | null }[] | null } | null;
+  breathing?: {
+    rate?: { value?: number | null; confidence?: number | null }[] | null;
+    upperTrace?: { value?: number | null; timestamp?: Num }[] | null;
+  } | null;
+  face?: {
+    expression?: { scores?: { type?: number | null; confidence?: number | null }[] | null }[] | null;
+    landmarks?: { value?: { x?: number | null; y?: number | null }[] | null }[] | null;
+  } | null;
 };
+const num = (x: Num) => (x == null ? NaN : typeof x === 'number' ? x : x.toNumber());
+let traceLast = -Infinity;
 
 let join: { api: string; id: string; code: string } | null = null;
 let film: { title: string; videoUrl: string; runtimeSec: number; sdkKey?: string } | null = null;
@@ -63,7 +79,11 @@ async function start(apiKey: string, share = true) {
   video.src = film!.videoUrl;
   show('watch');
   if (share && apiKey) {
-    sdk = new SmartSpectraSDK({ apiKey, requestedMetrics: [MetricType.PULSE_RATE, MetricType.EXPRESSIONS], enableTelemetry: false });
+    sdk = new SmartSpectraSDK({
+      apiKey,
+      requestedMetrics: [MetricType.PULSE_RATE, MetricType.EXPRESSIONS, MetricType.BREATHING_RATE, MetricType.CHEST_BREATHING, MetricType.FACE_LANDMARKS],
+      enableTelemetry: false,
+    });
     sdk.on('streamAvailable', (stream: MediaStream) => { $<HTMLVideoElement>('self').srcObject = stream; });
     sdk.on('validationStatus', (code: number) => meter.onValidation(code, Date.now()));
     sdk.on('metrics', (buf: Uint8Array) => {
@@ -74,6 +94,18 @@ async function start(apiKey: string, share = true) {
       const e = m.face?.expression?.at(-1);
       const happy = e?.scores?.find((s) => s.type === HAPPY)?.confidence;
       if (happy != null) meter.onHappy(happy, now);
+      const br = m.breathing?.rate?.at(-1);
+      if (br?.value != null) meter.onBreathRate(br.value, br.confidence ?? 0, now);
+      // trace times are the SDK's; anchor the newest point to now and keep the spacing, skipping points already seen
+      const tr = (m.breathing?.upperTrace ?? []).map((p) => ({ v: p.value ?? NaN, t: num(p.timestamp) / 1000 })).filter((p) => Number.isFinite(p.v) && Number.isFinite(p.t));
+      if (tr.length) {
+        const off = now - tr[tr.length - 1].t;
+        const fresh = tr.filter((p) => p.t > traceLast);
+        traceLast = tr[tr.length - 1].t;
+        meter.onBreathTrace(fresh.map((p) => ({ v: p.v, t: p.t + off })));
+      }
+      const lm = m.face?.landmarks?.at(-1)?.value;
+      if (lm?.length) meter.onLandmarks(lm.map((p) => ({ x: p.x ?? 0, y: p.y ?? 0 })), now);
     });
     sdk.on('error', (_code: number, message: string) => { $('watch-note').textContent = `Camera reading stopped: ${message}`; });
     try {
@@ -111,7 +143,81 @@ async function start(apiKey: string, share = true) {
   });
   video.addEventListener('ended', () => void finish());
   $('stop-sharing').onclick = () => void stopSharing();
+  $('like').onclick = () => tap('like');
+  $('share').onclick = () => tap('share');
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement) return;
+    if (e.key === 'l' || e.key === 'L') tap('like');
+    if (e.key === 's' || e.key === 'S') tap('share');
+  });
+  $('watch-connect').onclick = () => void connectWatch();
   void video.play().catch(() => {});
+}
+
+/** Like / "I'd share this": counted with the second of the film it was pressed in. */
+function tap(kind: 'like' | 'share') {
+  if (!sharing) return;
+  if (kind === 'like') meter.like(); else meter.share();
+  const b = $(kind);
+  b.classList.remove('pop');
+  void b.offsetWidth;
+  b.classList.add('pop');
+}
+
+// Heart rate from the viewer's own watch or chest strap, over the standard Bluetooth heart-rate service.
+// Only the beats per minute are read, on this computer; they become the same pulse change as the camera's.
+type BtChar = { startNotifications(): Promise<unknown>; addEventListener(t: string, cb: (e: { target: { value: DataView } }) => void): void };
+type BtDevice = { name?: string; gatt?: { connect(): Promise<{ getPrimaryService(s: string): Promise<{ getCharacteristic(c: string): Promise<BtChar> }> }> }; addEventListener(t: string, cb: () => void): void };
+const bluetooth = (navigator as unknown as { bluetooth?: { requestDevice(o: unknown): Promise<BtDevice> } }).bluetooth;
+
+export function heartRate(v: DataView): number | null {
+  if (v.byteLength < 2) return null;
+  const sixteen = (v.getUint8(0) & 1) === 1;
+  if (sixteen && v.byteLength < 3) return null;
+  return sixteen ? v.getUint16(1, true) : v.getUint8(1);
+}
+
+async function connectWatch() {
+  const note = $('watch-state');
+  if (!bluetooth) { note.textContent = 'Bluetooth isn’t available on this computer.'; return; }
+  window.screeningRoom.onWatchList((devices) => {
+    const list = $('watch-list');
+    list.hidden = false;
+    list.replaceChildren(...devices.map((d) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'text-btn label';
+      b.textContent = d.name || 'Heart-rate device';
+      b.onclick = () => { list.hidden = true; window.screeningRoom.pickWatch(d.id); };
+      return b;
+    }));
+    if (!devices.length) {
+      const p = document.createElement('p');
+      p.className = 'label mute';
+      p.textContent = 'Looking… turn on heart-rate broadcast on your watch.';
+      list.append(p);
+    }
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'text-btn label';
+    cancel.textContent = 'Not now';
+    cancel.onclick = () => { list.hidden = true; window.screeningRoom.pickWatch(''); };
+    list.append(cancel);
+  });
+  note.textContent = 'Looking for watches and heart straps…';
+  try {
+    const dev = await bluetooth.requestDevice({ filters: [{ services: ['heart_rate'] }] });
+    const svc = await (await dev.gatt!.connect()).getPrimaryService('heart_rate');
+    const ch = await svc.getCharacteristic('heart_rate_measurement');
+    ch.addEventListener('characteristicvaluechanged', (e) => { const bpm = heartRate(e.target.value); if (bpm) meter.onWatchPulse(bpm, Date.now()); });
+    await ch.startNotifications();
+    dev.addEventListener('gattserverdisconnected', () => { note.textContent = 'Watch disconnected · using the camera'; });
+    note.textContent = `${dev.name || 'Watch'} connected · stays on this computer`;
+    $('watch-connect').hidden = true;
+  } catch {
+    $('watch-list').hidden = true;
+    note.textContent = 'No watch connected · using the camera';
+  }
 }
 
 function fmt(sec: number) {
@@ -125,6 +231,8 @@ function setSharingUi() {
   $('stop-sharing').hidden = !sharing;
   $('self-wrap').hidden = !sharing;
   $('guide').hidden = !sharing;
+  $('reacts').hidden = !sharing;
+  $('watch-wrap').hidden = !sharing;
 }
 
 async function flush() {

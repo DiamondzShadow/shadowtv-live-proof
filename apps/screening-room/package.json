@@ -1,6 +1,6 @@
 {
   "name": "shadowtv-screening-room",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "ShadowTV Screening Room: watch a cut with your camera on; only anonymous, second-by-second reaction changes leave your computer.",
   "private": true,
   "license": "MIT",

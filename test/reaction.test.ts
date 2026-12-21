@@ -71,3 +71,46 @@ test('each second carries which camera tip group was showing', () => {
   assert.equal(m.sample(0, 1500).q, 'no_face');
   assert.equal(m.sample(1, 60_000).q, 'camera'); // no fresh status
 });
+
+test('breathing is sent as a change against the viewer’s own first minute; unstable readings are ignored', () => {
+  const m = new ReactionMeter();
+  for (let t = 0; t <= 61_000; t += 1000) { m.onValidation(0, t); m.onBreathRate(15, 60, t); }
+  m.onBreathRate(40, 10, 62_000); // low confidence: ignored
+  assert.equal(m.sample(1, 62_000).db, 0);
+  m.onBreathRate(18, 60, 63_000);
+  assert.equal(m.sample(2, 63_000).db, 20);
+  assert.equal(m.sample(3, 70_000).db, null, 'stale');
+});
+
+test('holding a breath: the chest trace going flat against the viewer’s own usual swing', () => {
+  const m = new ReactionMeter();
+  let t = 0;
+  for (; t < 40_000; t += 100) { m.onValidation(0, t); m.onBreathTrace([{ v: Math.sin(t / 600), t }]); }
+  assert.equal(m.sample(1, t).bh, 0, 'normal breathing');
+  for (const end = t + 6_000; t < end; t += 100) { m.onValidation(0, t); m.onBreathTrace([{ v: 0.02 * Math.sin(t / 600), t }]); }
+  assert.equal(m.sample(2, t).bh, 1, 'held');
+});
+
+test('movement from the face position; likes and shares go with one second only', () => {
+  const m = new ReactionMeter();
+  m.onValidation(0, 0);
+  const face = (dx: number) => [0, 1, 2, 3, 4].map((i) => ({ x: 100 + dx + i * 25, y: 200 + i }));
+  m.onLandmarks(face(0), 0);
+  m.onLandmarks(face(0), 500);
+  assert.equal(m.sample(0, 600).mv, 0);
+  m.onLandmarks(face(50), 1000); // half a face width in half a second
+  assert.equal(m.sample(1, 1000).mv, 1);
+  m.like(); m.share();
+  const s = m.sample(2, 1100);
+  assert.equal(s.lk, 1); assert.equal(s.sh, 1);
+  const n = m.sample(3, 1200);
+  assert.equal(n.lk, undefined); assert.equal(n.sh, undefined);
+});
+
+test('a watch’s heart rate takes over the pulse change and is marked', () => {
+  const m = new ReactionMeter();
+  for (let t = 0; t <= 61_000; t += 1000) { m.onValidation(0, t); m.onPulse(70, 80, t); m.onWatchPulse(60, t); }
+  m.onWatchPulse(66, 62_000);
+  const s = m.sample(1, 62_000);
+  assert.equal(s.dp, 10); assert.equal(s.w, 1);
+});

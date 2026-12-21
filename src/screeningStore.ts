@@ -5,7 +5,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { add, cameraIssues, clean, curve, emptyTotals, moments, publish, videoAttention, MIN_VIEWERS, type Totals } from './screening.ts';
+import { add, cameraIssues, watchPulseShare, clean, curve, emptyTotals, moments, publish, videoAttention, MIN_VIEWERS, type Totals } from './screening.ts';
 
 export interface Screening {
   id: string;
@@ -157,7 +157,7 @@ export class ScreeningStore {
       return { ...base, locked: false as const, ...videoAttention(s.totals, s.runtimeSec), best: m.filter((x) => x.kind === 'landed').reduce<(typeof m)[number] | null>((b, x) => (b == null || (x.pulse ?? -Infinity) > (b.pulse ?? -Infinity) ? x : b), null), drift: m.filter((x) => x.kind === 'drifted') };
     });
     const open = videos.filter((v): v is Extract<typeof v, { locked: false }> => !v.locked);
-    open.sort((a, b) => (b.eyesOn ?? 0) - (a.eyesOn ?? 0) || (b.pulseLift ?? -99) - (a.pulseLift ?? -99));
+    open.sort((a, b) => (b.engagement ?? -1) - (a.engagement ?? -1) || (b.eyesOn ?? 0) - (a.eyesOn ?? 0) || (b.pulseLift ?? -99) - (a.pulseLift ?? -99));
     const waiting = videos.filter((v) => v.locked).sort((a, b) => b.viewers - a.viewers);
     const losses = open.map((v) => v.losesAt).filter((x): x is number => x != null).sort((a, b) => a - b);
     const eyes = open.map((v) => v.eyesOn).filter((x): x is number => x != null);
@@ -181,6 +181,6 @@ export class ScreeningStore {
     if (!s || s.channel !== channel) return null;
     const base = { id: s.id, title: s.title, runtimeSec: s.runtimeSec, createdAt: s.createdAt, viewers: distinctViewers(s), minViewers: MIN_VIEWERS };
     if (distinctViewers(s) < MIN_VIEWERS) return { ...base, locked: true as const };
-    return { ...base, locked: false as const, curve: curve(s.totals, s.runtimeSec, 60).map(publish), moments: moments(s.totals, s.runtimeSec), cameraIssues: cameraIssues(s.totals) };
+    return { ...base, locked: false as const, curve: curve(s.totals, s.runtimeSec, 60).map(publish), moments: moments(s.totals, s.runtimeSec), cameraIssues: cameraIssues(s.totals), watchPulse: watchPulseShare(s.totals) };
   }
 }

@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src https: blob: mediastream:; connect-src https:; worker-src 'self' blob:; font-src 'self'" />
-  <title>Screening Room · Shadow Live</title>
+  <title>Screening Room · ShadowTV</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="bar">
-    <span class="brand">Shadow Live</span>
+    <span class="brand">ShadowTV</span>
     <span class="label soft"><span>Screening Room</span><span data-title-sep> · </span><span data-title></span></span>
     <span class="label" id="cam-state">Camera off</span>
   </header>
@@ -32,10 +32,11 @@
       <p class="body soft">The creator wants to know which moments land. With your camera on, this app reads your reactions on this computer while you watch.</p>
       <hr class="rule accent" />
       <p class="label accent">Leaves this computer</p>
-      <p class="body soft">For each second of the film: how much your pulse changed from your own first minute, whether your eyes were on screen, a rounded smile score, and which camera tip was showing (like “too dark”). No name, no face, no account. SmartSpectra also contacts its maker, Presage, to check its key, load its model and report usage.</p>
+      <p class="body soft">For each second of the film, to this screening: how much your pulse and your breathing changed from your own first minute, whether you held your breath, whether your eyes were on screen, how much you moved, a rounded smile score, your Like and “I’d share this” taps, and which camera tip was showing (like “too dark”). No name, no face, no account.</p>
+      <p class="body soft"><b>To Presage, the maker of the camera reader:</b> it checks its key, loads its model and reports usage. Because this app reads your breathing and your pulse together, Presage’s software also sends Presage your buffered pulse and breathing readings, with details of the request, for its own AI Insights. Your video and your face are never sent.</p>
       <hr class="rule" />
       <p class="label accent">Stays here</p>
-      <p class="body soft">Your video, your face and your heart rate. Nothing is recorded. The camera turns off when you stop sharing or the film ends.</p>
+      <p class="body soft">Your video, your face, your actual heart and breathing rates as this app works with them, and your watch’s readings if you connect one. Nothing is recorded. The camera turns off when you stop sharing or the film ends.</p>
       <hr class="rule" />
       <p class="label accent">What the creator sees</p>
       <p class="body soft">Only the whole room’s average, and only once 3 or more people have watched.</p>
@@ -64,12 +65,21 @@
       <div class="row"><span class="label accent">Your part</span><span class="label mute">Opted in</span></div>
       <p class="italic lead">Watch like you normally would.</p>
       <p class="label mute" id="calibrating">Getting to know your normal for the first minute…</p>
+      <div class="reacts" id="reacts" hidden>
+        <button class="react" id="like" type="button"><span class="display">Like</span><span class="label">this moment · L</span></button>
+        <button class="react" id="share" type="button"><span class="display">I’d share this</span><span class="label">this moment · S</span></button>
+      </div>
+      <div class="watch-wrap" id="watch-wrap" hidden>
+        <button class="text-btn label" id="watch-connect" type="button">Connect a watch or heart strap</button>
+        <p class="label mute" id="watch-state">Optional · Bluetooth heart rate (Garmin, Polar, Wahoo…)</p>
+        <div class="watch-list" id="watch-list" hidden></div>
+      </div>
       <hr class="rule accent" />
       <p class="label accent">Leaves this computer</p>
-      <p class="body soft small">How much your reactions change each second: pulse up or down, eyes on screen or away, and which camera tip was showing. No name, no face.</p>
+      <p class="body soft small">How your reactions change each second: pulse and breathing up or down, held breath, eyes on screen, movement, your taps. To Presage too: buffered pulse and breathing readings. Never your face or video.</p>
       <hr class="rule" />
       <p class="label accent">Stays here</p>
-      <p class="body soft small">Your video, your face, your heart rate. Nothing is recorded.</p>
+      <p class="body soft small">Your video, your face, your heart and breathing rates. Nothing is recorded.</p>
       <hr class="rule" />
       <button class="cta" id="stop-sharing" type="button" hidden><span class="display">Stop sharing</span><span class="label">Keep watching</span></button>
       <p class="body mute small" id="watch-note">The creator sees results only when 3 or more people watched.</p>

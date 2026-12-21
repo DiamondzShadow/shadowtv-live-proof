@@ -48,9 +48,9 @@ Decision logic: [`src/evaluate.ts`](src/evaluate.ts) (pure, fully tested). Timin
 
 1. In the ShadowTV studio, the creator adds a screening (title, a link to the video file, its length) and gets a join link to send test viewers. The secret part sits after `#`, so it never reaches a server log.
 2. Each viewer opens the link in the **Screening Room desktop app** ([`apps/screening-room`](apps/screening-room)), reads exactly what will be shared, and chooses *Turn on camera and watch* or *Watch without sharing*.
-3. SmartSpectra runs on the viewer's computer. For each second of the film, the app sends three values: pulse **change** against the viewer's own first minute (never the rate), eyes on screen (0/1), and a rounded smile score.
+3. SmartSpectra runs on the viewer's computer. For each second of the film, the app sends: pulse **change** and breathing **change** against the viewer's own first minute (never the rates), whether they held their breath, eyes on screen (0/1), how much they moved, a rounded smile score, and their **Like** / **I'd share this** taps. A viewer can also connect their own watch or chest strap over Bluetooth (the standard heart-rate service); its beats per minute then drive the pulse change.
 4. The server keeps only per-second running totals, never a row per viewer. Results stay locked, showing no numbers, until 3 people have each given a full minute of readings. After that, every published value has 3 or more people behind it, and values are rounded.
-5. The creator's results page shows minute-by-minute pulse change and eyes on screen, plus the moments that **landed** (the room's pulse rose) and where it **drifted** (eyes left the screen).
+5. The creator's results page shows a minute-by-minute **engagement score** (0–100: eyes on screen 35, pulse rising 15, breathing changing 15, held breath 10, smiles 10, likes 10, shares 5), the pulse, breathing and movement under it, and the moments that **landed** (pulse rose), where the room **held its breath**, what it **liked** most, and where it **drifted** (eyes left the screen). Movement is shown, not scored: still can mean gripped, moving can mean dancing.
 
 **Honest limits.** Anyone holding a screening's link can send readings to it, so a determined person could skew one screening's results. Share links only with the people you invite. One link per invitee is the next step.
 
@@ -61,8 +61,8 @@ Aggregation: [`src/screening.ts`](src/screening.ts). What the app measures and s
 | | Live Proof (server, Linux x64) | Screening Room (viewer's Mac/Windows/Linux) |
 |---|---|---|
 | Entry point | `@smartspectra/node-sdk`, `useCustomInput()` + `sendFrame()` with decoded broadcast frames | `@smartspectra/node-sdk/main` + `/preload` + `/renderer` in Electron (camera via MediaStream) |
-| Metrics requested | `CHEST_BREATHING`, `PULSE_RATE`, `EXPRESSIONS`, plus `validationStatus` events | `PULSE_RATE`, `EXPRESSIONS`, plus `validationStatus` events |
-| Used for | one face, pulse confidence, the deep-breath swing, the smile | pulse change vs own baseline, eyes on screen, smile |
+| Metrics requested | `CHEST_BREATHING`, `PULSE_RATE`, `EXPRESSIONS`, plus `validationStatus` events | `PULSE_RATE`, `BREATHING_RATE`, `CHEST_BREATHING`, `EXPRESSIONS`, `FACE_LANDMARKS`, plus `validationStatus` events |
+| Used for | one face, pulse confidence, the deep-breath swing, the smile | pulse and breathing change vs own baseline, held breath (chest trace going still), movement (face position), eyes on screen, smile |
 | Telemetry | off | off |
 
 ## Run it

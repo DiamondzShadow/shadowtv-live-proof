@@ -65,7 +65,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#0c0b0a',
-    title: 'Screening Room · Shadow Live',
+    title: 'Screening Room · ShadowTV',
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.setMenuBarVisibility(false);
@@ -73,6 +73,21 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   bindSmartSpectraIpc(win);
+  // Watch / heart strap: Web Bluetooth asks us to pick a device. The window shows the list (heart-rate devices only,
+  // as the page's request filters them) and sends back the one the viewer chose; nothing is picked automatically.
+  let pickWatch = null;
+  win.webContents.on('select-bluetooth-device', (event, devices, callback) => {
+    event.preventDefault();
+    pickWatch = callback;
+    win.webContents.send('watch:list', devices.map((d) => ({ id: d.deviceId, name: d.deviceName })));
+  });
+  ipcMain.removeAllListeners('watch:pick');
+  ipcMain.on('watch:pick', (e, id) => {
+    if (e.sender !== win.webContents || !pickWatch) return;
+    const cb = pickWatch;
+    pickWatch = null;
+    cb(typeof id === 'string' ? id : '');
+  });
   win.loadFile(join(__dirname, 'index.html'));
 }
 

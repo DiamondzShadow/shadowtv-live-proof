@@ -76,18 +76,22 @@ function createWindow() {
   // Watch / heart strap: Web Bluetooth asks us to pick a device. The window shows the list (heart-rate devices only,
   // as the page's request filters them) and sends back the one the viewer chose; nothing is picked automatically.
   let pickWatch = null;
+  let listed = new Set();
   win.webContents.on('select-bluetooth-device', (event, devices, callback) => {
     event.preventDefault();
     pickWatch = callback;
+    listed = new Set(devices.map((d) => d.deviceId));
     win.webContents.send('watch:list', devices.map((d) => ({ id: d.deviceId, name: d.deviceName })));
   });
   ipcMain.removeAllListeners('watch:pick');
   ipcMain.on('watch:pick', (e, id) => {
-    if (e.sender !== win.webContents || !pickWatch) return;
+    if (e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame || !pickWatch) return;
     const cb = pickWatch;
     pickWatch = null;
-    cb(typeof id === 'string' ? id : '');
+    // only a device from the list just shown; anything else cancels
+    cb(typeof id === 'string' && listed.has(id) ? id : '');
   });
+  win.on('closed', () => { if (pickWatch) { const cb = pickWatch; pickWatch = null; cb(''); } });
   win.loadFile(join(__dirname, 'index.html'));
 }
 

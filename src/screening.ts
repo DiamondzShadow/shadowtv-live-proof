@@ -34,6 +34,8 @@ export interface Totals {
   lk?: number[]; sh?: number[];
   /** seconds of pulse that came from watches (room count only) */
   watchSec?: number;
+  /** per second: how many of that second's pulse readings came from watches */
+  wN?: number[];
   /** seconds of the whole room per readiness reason (no per-second or per-viewer split) */
   why?: Partial<Record<Readiness, number>>;
 }
@@ -97,13 +99,13 @@ export function add(t: Totals, x: Sample) {
   if (x.mv != null) { t.mvSum ??= []; t.mvN ??= []; inc(t.mvSum, t.mvN, x.mv); }
   if (x.lk) { t.lk ??= []; t.lk[x.s] = (t.lk[x.s] ?? 0) + x.lk; }
   if (x.sh) { t.sh ??= []; t.sh[x.s] = (t.sh[x.s] ?? 0) + x.sh; }
-  if (x.w && x.dp != null) t.watchSec = (t.watchSec ?? 0) + 1;
+  if (x.w && x.dp != null) { t.wN ??= []; t.wN[x.s] = (t.wN[x.s] ?? 0) + 1; }
 }
 
 /**
  * One engagement number per stretch of the film, 0..100, from what the room did: eyes on screen (35), pulse rising
  * (15, full at +10%), breathing changing (15, full at ±20%), holding their breath (10), smiling (10), likes (10, full
- * at one like per viewer) and "I'd share this" taps (5, full at one per viewer). Movement is reported, not scored:
+ * at three likes per viewer that minute) and "I'd share this" taps (5, full at one per viewer). Movement is reported, not scored:
  * still can mean gripped and moving can mean dancing.
  */
 export function engagement(p: { attention: number | null; pulse: number | null; breath: number | null; held: number | null; happy: number | null; likesPerViewer: number; sharesPerViewer: number }): number | null {
@@ -115,7 +117,7 @@ export function engagement(p: { attention: number | null; pulse: number | null; 
     15 * c(Math.abs(p.breath ?? 0) / 20) +
     10 * c(p.held ?? 0) +
     10 * c(p.happy ?? 0) +
-    10 * c(p.likesPerViewer) +
+    10 * c(p.likesPerViewer / 3) +
     5 * c(p.sharesPerViewer);
   return Math.round(score);
 }
@@ -191,8 +193,9 @@ export function moments(t: Totals, runtimeSec: number, opts = { smoothSec: 15, g
   });
   const held = pick(heldRoll, (x, y) => x > y, (v) => v >= 0.4).slice(0, 2);
   // the most liked seconds (likes only count where 3+ were watching), 3 or more likes within 10 seconds
+  // the most liked seconds: at least 3 likes, and from at least half the room (one viewer can like once per 5 s)
   const likeRoll = per.map((_, i) => { let sum = 0; for (let j = Math.max(0, i - 5); j <= Math.min(per.length - 1, i + 5); j++) sum += per[j].likes ?? 0; return sum; });
-  const liked = pick(likeRoll, (x, y) => x > y, (v) => v >= 3).slice(0, 2);
+  const liked = pick(likeRoll.map((v, i) => (v >= Math.max(3, Math.ceil(0.5 * (t.aN[i] ?? 0))) ? v : null)), (x, y) => x > y, () => true).slice(0, 2);
   const drifted = pick(a, (x, y) => x < y, (v) => v <= meanA - 0.15); // eyes on screen 15 points under the film's own average
   return [
     ...landed.map((s) => ({ s, kind: 'landed' as const, pulse: p[s] == null ? null : Math.round(p[s]!), attention: a[s] == null ? null : Math.round(a[s]! * 20) / 20 })),
@@ -243,7 +246,9 @@ export function videoAttention(t: Totals, runtimeSec: number, min = MIN_VIEWERS)
 }
 
 /** Share of the room's pulse readings that came from viewers' own watches or straps, rounded to 10%. */
-export function watchPulseShare(t: Totals): number {
-  const all = t.dpN.reduce((a, b) => a + (b ?? 0), 0);
-  return all ? Math.round(((t.watchSec ?? 0) / all) * 10) / 10 : 0;
+export function watchPulseShare(t: Totals, min = MIN_VIEWERS): number {
+  // only seconds with 3+ pulse readings, like every other published number
+  let all = 0, w = 0;
+  t.dpN.forEach((n, s) => { if ((n ?? 0) >= min) { all += n; w += t.wN?.[s] ?? 0; } });
+  return all ? Math.round((w / all) * 10) / 10 : 0;
 }

@@ -100,7 +100,7 @@ test('movement from the face position; likes and shares go with one second only'
   assert.equal(m.sample(0, 600).mv, 0);
   m.onLandmarks(face(50), 1000); // half a face width in half a second
   assert.equal(m.sample(1, 1000).mv, 1);
-  m.like(); m.share();
+  m.like(1100); m.share();
   const s = m.sample(2, 1100);
   assert.equal(s.lk, 1); assert.equal(s.sh, 1);
   const n = m.sample(3, 1200);

@@ -157,7 +157,7 @@ async function start(apiKey: string, share = true) {
 /** Like / "I'd share this": counted with the second of the film it was pressed in. */
 function tap(kind: 'like' | 'share') {
   if (!sharing) return;
-  if (kind === 'like') meter.like(); else meter.share();
+  if (kind === 'like') { if (!meter.like()) return; } else meter.share();
   const b = $(kind);
   b.classList.remove('pop');
   void b.offsetWidth;

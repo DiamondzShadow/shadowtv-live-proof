@@ -96,7 +96,7 @@ test('new signals: breathing, held breath, movement, likes, shares and watch pul
 
 test('engagement weighs eyes on, pulse, breathing, held breath, smiles, likes and shares', () => {
   assert.equal(engagement({ attention: null, pulse: 10, breath: 20, held: 1, happy: 1, likesPerViewer: 1, sharesPerViewer: 1 }), null, 'no one watching, no score');
-  assert.equal(engagement({ attention: 1, pulse: 10, breath: -20, held: 1, happy: 1, likesPerViewer: 2, sharesPerViewer: 3 }), 100);
+  assert.equal(engagement({ attention: 1, pulse: 10, breath: -20, held: 1, happy: 1, likesPerViewer: 3, sharesPerViewer: 3 }), 100);
   assert.equal(engagement({ attention: 0.5, pulse: null, breath: null, held: null, happy: null, likesPerViewer: 0, sharesPerViewer: 0 }), 18);
   assert.equal(engagement({ attention: 1, pulse: -5, breath: 0, held: 0, happy: 0, likesPerViewer: 0, sharesPerViewer: 0 }), 35, 'a falling pulse adds nothing');
 });
